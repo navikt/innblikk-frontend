@@ -40,6 +40,11 @@ export const SITEIMPROVE_BASE_URL = normalizeBaseUrl(process.env.SITEIMPROVE_BAS
 export const GCP_PROJECT_ID = process.env.GCP_PROJECT_ID || defaultDevGcpProjectId
 export const BACKEND_WS_HOST = process.env.BACKEND_WS_HOST || undefined
 
+// BigQuery datasets. Dev/prod use the defaults; the test environment shares the dev project
+// but reads from its own datasets (umami_test / umami_views_test).
+export const UMAMI_DATASET = process.env.UMAMI_DATASET || 'umami'
+export const UMAMI_VIEWS_DATASET = process.env.UMAMI_VIEWS_DATASET || 'umami_views'
+
 // Where a path-A local server (BigQuery generated-data mode, no GCP creds) sends the few
 // read-only reference-data lookups that must return REAL dev data (currently just the
 // registered website list — see websiteRoutes.js). reops-proxy is a dedicated guarded

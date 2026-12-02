@@ -1,7 +1,7 @@
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig.ts'
 
 const projectId = getGcpProjectId()
-const eventTable = `\`${projectId}.umami_views.event\``
+const eventTable = `\`${projectId}.${getUmamiViewsDataset()}.event\``
 
 export const getRetentionSqlTemplate = () => `
 WITH base_events AS (

@@ -17,6 +17,7 @@ import {
 } from '../utils/sqlProcessing'
 import { prepareLineChartData, prepareBarChartData, preparePieChartData } from '../utils/chartHelpers'
 import { fetchWebsites, estimateQueryCost, executeQueryApi } from '../api/sqlApi'
+import { rawUmamiTableRegExp, rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
 // Handles React StrictMode double-mount in dev so SQL prefill doesn't get lost
 const sqlPrefillCache = new Map<string, string>()
@@ -216,8 +217,8 @@ export const useSqlEditor = () => {
 
   // Detect usage of old tables
   useEffect(() => {
-    const hasOldEventTable = /umami\.public_website_event/.test(query)
-    const hasOldSessionTable = /umami\.public_session/.test(query)
+    const hasOldEventTable = rawUmamiTableRegExp('public_website_event').test(query)
+    const hasOldSessionTable = rawUmamiTableRegExp('public_session').test(query)
     setOldTableWarning(hasOldEventTable || hasOldSessionTable)
   }, [query])
 
@@ -366,9 +367,7 @@ export const useSqlEditor = () => {
   }
 
   const handleUpgradeTables = () => {
-    const newQuery = query
-      .replace(/umami\.public_website_event/gi, 'umami_views.event')
-      .replace(/umami\.public_session/gi, 'umami_views.session')
+    const newQuery = rewriteRawUmamiTablesToViews(query)
     setQuery(newQuery)
     setOldTableWarning(false)
     setShowUpgradeSuccess(true)

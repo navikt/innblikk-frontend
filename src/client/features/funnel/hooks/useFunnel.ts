@@ -8,11 +8,9 @@ import type { Website } from '../../../shared/types/chart'
 import { getDateRangeFromPeriod, getStoredPeriod, savePeriodPreference } from '../../../shared/lib/utils'
 import { fetchFunnelData, fetchTimingData as fetchTimingDataApi, fetchWebsiteEvents } from '../api/funnelApi'
 import { parseStepsFromParams, serializeStep } from '../utils/stepUtils'
+import { rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
-const normalizeGeneratedSql = (sql: string): string =>
-  sql
-    .replace(/umami\.public_website_event/gi, 'umami_views.event')
-    .replace(/umami\.public_session/gi, 'umami_views.session')
+const normalizeGeneratedSql = (sql: string): string => rewriteRawUmamiTablesToViews(sql)
 
 export interface FunnelState {
   // Website

@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { getDateRangeFromPeriod } from '../../../shared/lib/utils.ts'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 import { buildSidegroupSqlCondition } from '../../../shared/lib/sidegroupSql.ts'
 import type { Sidegroup } from '../../sidegroups/model/types.ts'
 import { applyWebsiteDomain, applyWebsiteIdOnly, replaceDateFilterPlaceholders } from '../../sql/utils/sqlProcessing'
@@ -202,7 +202,7 @@ export const processDashboardSql = (sql: string, websiteId: string, filters: Fil
   const eventTableAlias = aliasCandidate && !SQL_KEYWORDS.has(aliasCandidate.toUpperCase()) ? aliasCandidate : undefined
   const eventDateColumn = eventTableAlias
     ? `${eventTableAlias}.created_at`
-    : `\`${projectId}.umami_views.event\`.created_at`
+    : `\`${projectId}.${getUmamiViewsDataset()}.event\`.created_at`
   processedSql = replaceDateFilterPlaceholders(processedSql, fromSql, toSql, eventDateColumn)
 
   // 4. Handle metric type substitutions
@@ -213,7 +213,7 @@ export const processDashboardSql = (sql: string, websiteId: string, filters: Fil
     )
     processedSql = replaceMetricAlias(processedSql, 'Sidevisninger')
   } else if (filters.metricType === 'proportion') {
-    const totalSiteVisitorsSubquery = `(SELECT COUNT(DISTINCT session_id) FROM \`${projectId}.umami_views.event\` WHERE website_id = '${websiteId}' AND event_type = 1 AND created_at BETWEEN ${fromSql} AND ${toSql})`
+    const totalSiteVisitorsSubquery = `(SELECT COUNT(DISTINCT session_id) FROM \`${projectId}.${getUmamiViewsDataset()}.event\` WHERE website_id = '${websiteId}' AND event_type = 1 AND created_at BETWEEN ${fromSql} AND ${toSql})`
     processedSql = processedSql.replace(
       /COUNT\s*\(\s*DISTINCT\s+(?:([a-zA-Z_.]+)\.)?session_id\s*\)\s+as\s+Unike_besokende/gi,
       (_match, tablePrefix) => {

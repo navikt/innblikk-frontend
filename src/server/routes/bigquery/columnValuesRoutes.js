@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging } from '../../bigquery/audit.js'
 import { MAX_BYTES_BILLED, requireBigQuery, getNavIdent, getDryRunStats } from './helpers.js'
 import { logger } from '../../logger.js'
@@ -71,12 +72,12 @@ export function buildColumnValuesQuery({ projectId, column, q, eventName }) {
   const spec = COLUMN_SPECS[column]
   if (!spec) throw new Error(`Unsupported column: ${column}`)
 
-  const from = [`\`${projectId}.umami.public_website_event\` e`]
+  const from = [`\`${projectId}.${UMAMI_DATASET}.public_website_event\` e`]
   const wheres = ['e.website_id = @websiteId', 'e.created_at BETWEEN @startDate AND @endDate']
 
   if (spec.source === 'session') {
     from.push(
-      `JOIN \`${projectId}.umami.public_session\` s ON e.session_id = s.session_id AND e.website_id = s.website_id`,
+      `JOIN \`${projectId}.${UMAMI_DATASET}.public_session\` s ON e.session_id = s.session_id AND e.website_id = s.website_id`,
     )
     // public_session has REQUIRE_PARTITION_FILTER — without an s.created_at
     // predicate BigQuery rejects the whole query (prod 500 on browser/os/
@@ -84,7 +85,7 @@ export function buildColumnValuesQuery({ projectId, column, q, eventName }) {
     wheres.push('s.created_at BETWEEN @startDate AND @endDate')
   } else if (spec.source === 'param_key' || spec.source === 'param_value') {
     from.push(
-      `JOIN \`${projectId}.umami_views.event_data\` d` +
+      `JOIN \`${projectId}.${UMAMI_VIEWS_DATASET}.event_data\` d` +
         ' ON e.event_id = d.website_event_id AND e.website_id = d.website_id AND e.created_at = d.created_at',
       'CROSS JOIN UNNEST(d.event_parameters) AS p',
     )

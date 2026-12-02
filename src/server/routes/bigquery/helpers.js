@@ -1,4 +1,5 @@
 import { format as formatSql } from 'sql-formatter'
+import { UMAMI_DATASET } from '../../bigquery/datasets.js'
 import { logger } from '../../logger.js'
 
 /**
@@ -50,7 +51,7 @@ export async function getWebsitesList(bigquery, GCP_PROJECT_ID, navIdent, addAud
         team_id as teamId,
         created_at as createdAt,
         updated_at as updatedAt
-    FROM \`${GCP_PROJECT_ID}.umami.public_website\`
+    FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website\`
     WHERE name IS NOT NULL
     QUALIFY ROW_NUMBER() OVER (PARTITION BY website_id ORDER BY updated_at DESC, deleted_at DESC NULLS LAST) = 1
       AND deleted_at IS NULL

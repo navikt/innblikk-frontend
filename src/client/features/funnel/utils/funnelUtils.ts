@@ -1,6 +1,6 @@
 import type { FunnelStep, FunnelResultRow, TimingResultRow } from '../model/types'
 import type { Website } from '../../../shared/types/chart'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 import { getStepUrlDisplay, normalizeStepQuery, splitUrlStepInput } from './stepUtils'
 import { FUNNEL_CHART_MARKER, type DashboardFunnelView } from '../../dashboard/utils/funnelData'
 export { copyToClipboard } from '../../../shared/lib/clipboard'
@@ -140,7 +140,7 @@ export function generateMetabaseFunnelSql(
 -- OPPSETT I METABASE:
 -- 1. Klikk på "created_at" variabelen i høyre panel
 -- 2. Sett variabeltype til "Field Filter"
--- 3. Koble til: umami_views.event → created_at
+-- 3. Koble til: ${getUmamiViewsDataset()}.event → created_at
 -- 4. Velg ønsket periode og kjør spørringen
 
 WITH events_raw AS (
@@ -169,7 +169,7 @@ WITH events_raw AS (
         END as url_query_normalized,
         event_id,
         created_at
-    FROM \`${projectId}.umami_views.event\`
+    FROM \`${projectId}.${getUmamiViewsDataset()}.event\`
     WHERE website_id = '${selectedWebsite.id}'
       AND event_type IN (${eventTypesList})
       [[AND {{created_at}}]]
@@ -200,7 +200,7 @@ events AS (
 
         return `EXISTS (
         SELECT 1
-        FROM \`${projectId}.umami_views.event_data\` d_${index}_${pIdx}
+        FROM \`${projectId}.${getUmamiViewsDataset()}.event_data\` d_${index}_${pIdx}
         CROSS JOIN UNNEST(d_${index}_${pIdx}.event_parameters) p_${index}_${pIdx}
         WHERE d_${index}_${pIdx}.website_event_id = e.event_id
           AND d_${index}_${pIdx}.website_id = '${selectedWebsite.id}'
@@ -294,7 +294,7 @@ export function generateMetabaseTimingSql(
 -- OPPSETT I METABASE:
 -- 1. Klikk på "created_at" variabelen i høyre panel
 -- 2. Sett variabeltype til "Field Filter"
--- 3. Koble til: umami_views.event → created_at
+-- 3. Koble til: ${getUmamiViewsDataset()}.event → created_at
 -- 4. Velg ønsket periode og kjør spørringen
 
 WITH events_raw AS (
@@ -321,7 +321,7 @@ WITH events_raw AS (
             ELSE REGEXP_REPLACE(REGEXP_REPLACE(url_query, r'^[?]', ''), r'#.*$', '')
         END as url_query_normalized,
         created_at
-    FROM \`${projectId}.umami_views.event\`
+    FROM \`${projectId}.${getUmamiViewsDataset()}.event\`
     WHERE website_id = '${selectedWebsite.id}'
       AND event_type = 1
       [[AND {{created_at}}]]

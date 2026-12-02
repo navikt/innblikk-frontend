@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging } from '../../bigquery/audit.js'
 import { logger } from '../../logger.js'
 import {
@@ -37,7 +38,7 @@ export function createJourneyRoutes({ bigquery, GCP_PROJECT_ID }) {
                   THEN created_at 
               END) 
                       OVER (PARTITION BY session_id) AS start_time
-              FROM \`${GCP_PROJECT_ID}.umami_views.event\`
+              FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\`
               WHERE website_id = @websiteId
                   AND created_at BETWEEN @startDate AND @endDate
                   AND event_type = 1 -- Pageview
