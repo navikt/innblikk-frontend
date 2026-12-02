@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import type { ILineChartDataPoint } from '@fluentui/react-charting'
 import { Events, type KopierLenkeProperties } from '@navikt/analytics-types'
@@ -55,6 +55,7 @@ export const useTrafficAnalysis = () => {
   const usesCookies = useCookieSupport(selectedWebsite?.domain, selectedWebsite?.id)
   const cookieStartDate = useCookieStartDate(selectedWebsite?.domain, selectedWebsite?.id)
   const [searchParams, setSearchParams] = useSearchParams()
+  const { pathname } = useLocation()
   const navigate = useNavigate()
   const [sidegroupUrlId, setSidegroupUrlId] = useState(() => searchParams.get('sidegroupId'))
   const [sidegroupReadyWebsiteId, setSidegroupReadyWebsiteId] = useState<string | null>(null)
@@ -76,16 +77,18 @@ export const useTrafficAnalysis = () => {
   }, [])
 
   useEffect(() => {
-    const storedPaths = searchParams.getAll('urlPath')
+    if (window.location.pathname !== pathname) return
+    const currentParams = new URLSearchParams(window.location.search)
+    const storedPaths = currentParams.getAll('urlPath')
     const operator = urlPaths.length > 0 || pathOperator === 'sidegroup' ? pathOperator : null
     if (
       storedPaths.length === urlPaths.length &&
       storedPaths.every((path, index) => path === urlPaths[index]) &&
-      searchParams.get('pathOperator') === operator
+      currentParams.get('pathOperator') === operator
     ) {
       return
     }
-    const nextParams = new URLSearchParams(searchParams)
+    const nextParams = new URLSearchParams(currentParams)
     nextParams.delete('urlPath')
     urlPaths.forEach((path) => nextParams.append('urlPath', path))
     if (operator) {
@@ -94,7 +97,7 @@ export const useTrafficAnalysis = () => {
       nextParams.delete('pathOperator')
     }
     setSearchParams(nextParams, { replace: true, preventScrollReset: true })
-  }, [urlPaths, pathOperator, searchParams, setSearchParams])
+  }, [urlPaths, pathOperator, searchParams, setSearchParams, pathname])
 
   const [submittedPathOperator, setSubmittedPathOperator] = useState<string>(
     () => searchParams.get('pathOperator') || 'equals',
@@ -173,6 +176,7 @@ export const useTrafficAnalysis = () => {
   const [submittedSidegroup, setSubmittedSidegroup] = useState<Sidegroup | null>(null)
   const handleWebsiteChange = useCallback(
     (website: Website | null) => {
+      if (!isMounted.current || window.location.pathname !== pathname) return
       if (selectedWebsite?.id && selectedWebsite.id !== website?.id) {
         setSidegroup(null)
         setSubmittedSidegroup(null)
@@ -186,7 +190,7 @@ export const useTrafficAnalysis = () => {
       }
       setSelectedWebsite(website)
     },
-    [selectedWebsite?.id, setSearchParams],
+    [selectedWebsite?.id, setSearchParams, pathname],
   )
   const handleSidegroupChange = useCallback(
     (nextSidegroup: Sidegroup | null) => {
@@ -430,7 +434,7 @@ export const useTrafficAnalysis = () => {
       )
 
       const seriesResult = await fetchTrafficSeries(seriesUrl)
-      if (!isMounted.current) return
+      if (!isMounted.current || window.location.pathname !== pathname) return
 
       if (seriesResult.data) {
         console.log('[TrafficAnalysis] Received series data:', seriesResult.data.length, 'records')
@@ -457,7 +461,7 @@ export const useTrafficAnalysis = () => {
           sidegroup,
         )
         const previousSeriesResult = await fetchPreviousTrafficSeries(previousSeriesUrl)
-        if (!isMounted.current) return
+        if (!isMounted.current || window.location.pathname !== pathname) return
         setPreviousSeriesData(previousSeriesResult.data || [])
         setPreviousSeriesTotalCount(
           typeof previousSeriesResult.totalCount === 'number' ? previousSeriesResult.totalCount : undefined,
@@ -516,6 +520,7 @@ export const useTrafficAnalysis = () => {
     buildFilterKey,
     getCountByQueryParams,
     setSearchParams,
+    pathname,
   ])
 
   useEffect(() => {

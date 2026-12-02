@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
   window.__RUNTIME_CONFIG__ = { GCP_PROJECT_ID: 'test-project' }
@@ -50,6 +50,8 @@ vi.mock('../api/trafficApi', () => ({
 import { useTrafficAnalysis } from './useTrafficAnalysis.ts'
 import { fetchPreviousTrafficSeries } from '../api/trafficApi'
 import { preserveSharedAnalysisParams } from '../../../shared/lib/analysisNavigation.ts'
+import WebsitePicker from '../../analysis/ui/WebsitePicker.tsx'
+import { saveToLocalStorage, SELECTED_WEBSITE_CACHE_KEY } from '../../analysis/storage/websiteCache.ts'
 
 const website = { id: 'site-1', name: 'Nav', domain: 'nav.no', teamId: 'team-1', createdAt: '2023-01-01T00:00:00Z' }
 const sidegroup = { id: '42', name: 'Jobber', websiteId: 'site-1', include: ['/jobs'] }
@@ -75,6 +77,18 @@ function DestinationProbe() {
   return <output data-testid="destination-paths">{JSON.stringify(params.getAll('urlPath'))}</output>
 }
 
+function WebsiteRestoreProbe() {
+  const { selectedWebsite, setSelectedWebsite } = useTrafficAnalysis()
+  const { search } = useLocation()
+  return (
+    <>
+      <WebsitePicker selectedWebsite={selectedWebsite} onWebsiteChange={setSelectedWebsite} disableAutoEvents />
+      <output data-testid="selected-website">{selectedWebsite?.id}</output>
+      <Link to={preserveSharedAnalysisParams('/klikkoversikt', search)}>Klikkoversikt</Link>
+    </>
+  )
+}
+
 describe('useTrafficAnalysis sidegroup filter', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -87,6 +101,56 @@ describe('useTrafficAnalysis sidegroup filter', () => {
       error: false,
     }))
     window.history.replaceState({}, '', '/trafikkanalyse')
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the restored website when adding the path operator on mount', async () => {
+    saveToLocalStorage(SELECTED_WEBSITE_CACHE_KEY, website)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ data: [website] }) })),
+    )
+    window.history.replaceState({}, '', '/trafikkanalyse?urlPath=%2Fjobs')
+    render(
+      <BrowserRouter>
+        <WebsiteRestoreProbe />
+      </BrowserRouter>,
+    )
+    await waitFor(() => expect(screen.getByTestId('selected-website')).toHaveTextContent('site-1'))
+    expect(new URLSearchParams(window.location.search).get('websiteId')).toBe('site-1')
+    expect(new URLSearchParams(window.location.search).get('pathOperator')).toBe('equals')
+    expect(screen.getByRole('link', { name: 'Klikkoversikt' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('websiteId=site-1'),
+    )
+  })
+
+  it('does not redirect browser back when the previous analysis has another website', async () => {
+    const previousUrl = '/klikkoversikt?websiteId=site-2&urlPath=%2Fprevious&sidegroupId=99'
+    const otherWebsite = { ...website, id: 'site-2', domain: 'other.nav.no' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ data: [website, otherWebsite] }) })),
+    )
+    window.history.replaceState({}, '', previousUrl)
+    window.history.pushState({}, '', '/trafikkanalyse?websiteId=site-1&urlPath=%2Fjobs')
+    render(
+      <BrowserRouter>
+        <Routes>
+          <Route path="/trafikkanalyse" element={<WebsiteRestoreProbe />} />
+          <Route path="/klikkoversikt" element={<DestinationProbe />} />
+        </Routes>
+      </BrowserRouter>,
+    )
+    await waitFor(() => expect(screen.getByTestId('selected-website')).toHaveTextContent('site-1'))
+    await waitFor(() => expect(fetchTrafficSeriesMock).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      window.history.back()
+      await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    })
+    expect(`${window.location.pathname}${window.location.search}`).toBe(previousUrl)
+    expect(screen.getByTestId('destination-paths')).toHaveTextContent('["/previous"]')
   })
 
   it('carries changed URL paths into another analysis page instead of the old homepage filter', async () => {
