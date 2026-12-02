@@ -48,6 +48,7 @@ vi.mock('../api/trafficApi', () => ({
 }))
 
 import { useTrafficAnalysis } from './useTrafficAnalysis.ts'
+import { fetchPreviousTrafficSeries } from '../api/trafficApi'
 import { preserveSharedAnalysisParams } from '../../../shared/lib/analysisNavigation.ts'
 
 const website = { id: 'site-1', name: 'Nav', domain: 'nav.no', teamId: 'team-1', createdAt: '2023-01-01T00:00:00Z' }
@@ -56,13 +57,14 @@ const sidegroup = { id: '42', name: 'Jobber', websiteId: 'site-1', include: ['/j
 const wrapper = ({ children }: { children: ReactNode }) => <BrowserRouter>{children}</BrowserRouter>
 
 function TrafficNavigationProbe() {
-  const { setUrlPaths, setSelectedWebsite } = useTrafficAnalysis()
+  const { setUrlPaths, setPathOperator, setSelectedWebsite } = useTrafficAnalysis()
   const { search } = useLocation()
   return (
     <>
       <button onClick={() => setSelectedWebsite(website)}>Select website</button>
       <button onClick={() => setUrlPaths(['/designsystemet', '/komponenter'])}>Change paths</button>
       <button onClick={() => setUrlPaths([])}>Clear paths</button>
+      <button onClick={() => setPathOperator('startsWith')}>Change operator</button>
       <Link to={preserveSharedAnalysisParams('/klikkoversikt', search)}>Klikkoversikt</Link>
     </>
   )
@@ -77,6 +79,7 @@ describe('useTrafficAnalysis sidegroup filter', () => {
   beforeEach(() => {
     localStorage.clear()
     fetchTrafficSeriesMock.mockClear()
+    vi.mocked(fetchPreviousTrafficSeries).mockClear()
     buildSeriesUrlMock.mockClear()
     useSidegroupsMock.mockImplementation((websiteId?: string) => ({
       sidegroups: websiteId ? [{ id: '42', name: 'Jobber', websiteId, include: ['/jobs'] }] : [],
@@ -131,6 +134,72 @@ describe('useTrafficAnalysis sidegroup filter', () => {
     )
     fireEvent.click(screen.getByRole('link', { name: 'Klikkoversikt' }))
     expect(screen.getByTestId('destination-paths')).toHaveTextContent('[]')
+  })
+
+  it.each(['traffic', 'comparison'])(
+    'preserves paths during a pending %s request and ignores its response after navigation',
+    async (requestType) => {
+      let resolveRequest!: (value: { data: never[] }) => void
+      const pending = new Promise<{ data: never[] }>((resolve) => {
+        resolveRequest = resolve
+      })
+      if (requestType === 'comparison') {
+        vi.mocked(fetchPreviousTrafficSeries).mockReturnValueOnce(pending)
+      } else {
+        fetchTrafficSeriesMock.mockReturnValueOnce(pending)
+      }
+      window.history.replaceState(
+        {},
+        '',
+        `/trafikkanalyse?websiteId=site-1&urlPath=%2F${requestType === 'comparison' ? '&comparePrevious=1' : ''}`,
+      )
+      render(
+        <BrowserRouter>
+          <Routes>
+            <Route path="/trafikkanalyse" element={<TrafficNavigationProbe />} />
+            <Route path="/klikkoversikt" element={<DestinationProbe />} />
+          </Routes>
+        </BrowserRouter>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Select website' }))
+      await waitFor(() => expect(fetchTrafficSeriesMock).toHaveBeenCalledTimes(1))
+      if (requestType === 'comparison') {
+        await waitFor(() => expect(fetchPreviousTrafficSeries).toHaveBeenCalledTimes(1))
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Change paths' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Change operator' }))
+      fireEvent.click(screen.getByRole('link', { name: 'Klikkoversikt' }))
+      expect(screen.getByTestId('destination-paths')).toHaveTextContent('["/designsystemet","/komponenter"]')
+      expect(new URLSearchParams(window.location.search).get('pathOperator')).toBe('startsWith')
+      const destinationUrl = window.location.href
+      await act(async () => {
+        resolveRequest({ data: [] })
+        await pending
+      })
+      expect(window.location.href).toBe(destinationUrl)
+      expect(screen.getByTestId('destination-paths')).toHaveTextContent('["/designsystemet","/komponenter"]')
+      expect(fetchTrafficSeriesMock).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('does not let an older response overwrite paths cleared while it was loading', async () => {
+    let resolveRequest!: (value: { data: never[] }) => void
+    const pending = new Promise<{ data: never[] }>((resolve) => {
+      resolveRequest = resolve
+    })
+    fetchTrafficSeriesMock.mockReturnValueOnce(pending)
+    window.history.replaceState({}, '', '/trafikkanalyse?websiteId=site-1&urlPath=%2Fdesignsystemet')
+    const { result, unmount } = renderHook(() => useTrafficAnalysis(), { wrapper })
+    act(() => result.current.setSelectedWebsite(website))
+    await waitFor(() => expect(fetchTrafficSeriesMock).toHaveBeenCalledTimes(1))
+    act(() => result.current.setUrlPaths([]))
+    expect(new URLSearchParams(window.location.search).getAll('urlPath')).toEqual([])
+    await act(async () => {
+      resolveRequest({ data: [] })
+      await pending
+    })
+    expect(new URLSearchParams(window.location.search).getAll('urlPath')).toEqual([])
+    unmount()
   })
 
   it('automatically refreshes after filter and website changes', async () => {

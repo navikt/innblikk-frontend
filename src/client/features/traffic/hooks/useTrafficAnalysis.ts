@@ -67,6 +67,35 @@ export const useTrafficAnalysis = () => {
   const [pathOperator, setPathOperator] = useState<string>(() =>
     searchParams.get('sidegroupId') ? 'sidegroup' : searchParams.get('pathOperator') || 'equals',
   )
+  const isMounted = useRef(true)
+  useEffect(() => {
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const storedPaths = searchParams.getAll('urlPath')
+    const operator = urlPaths.length > 0 || pathOperator === 'sidegroup' ? pathOperator : null
+    if (
+      storedPaths.length === urlPaths.length &&
+      storedPaths.every((path, index) => path === urlPaths[index]) &&
+      searchParams.get('pathOperator') === operator
+    ) {
+      return
+    }
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.delete('urlPath')
+    urlPaths.forEach((path) => nextParams.append('urlPath', path))
+    if (operator) {
+      nextParams.set('pathOperator', operator)
+    } else {
+      nextParams.delete('pathOperator')
+    }
+    setSearchParams(nextParams, { replace: true, preventScrollReset: true })
+  }, [urlPaths, pathOperator, searchParams, setSearchParams])
+
   const [submittedPathOperator, setSubmittedPathOperator] = useState<string>(
     () => searchParams.get('pathOperator') || 'equals',
   )
@@ -401,6 +430,7 @@ export const useTrafficAnalysis = () => {
       )
 
       const seriesResult = await fetchTrafficSeries(seriesUrl)
+      if (!isMounted.current) return
 
       if (seriesResult.data) {
         console.log('[TrafficAnalysis] Received series data:', seriesResult.data.length, 'records')
@@ -427,6 +457,7 @@ export const useTrafficAnalysis = () => {
           sidegroup,
         )
         const previousSeriesResult = await fetchPreviousTrafficSeries(previousSeriesUrl)
+        if (!isMounted.current) return
         setPreviousSeriesData(previousSeriesResult.data || [])
         setPreviousSeriesTotalCount(
           typeof previousSeriesResult.totalCount === 'number' ? previousSeriesResult.totalCount : undefined,
@@ -441,13 +472,6 @@ export const useTrafficAnalysis = () => {
         newParams.set('comparePrevious', '1')
       } else {
         newParams.delete('comparePrevious')
-      }
-      newParams.delete('urlPath')
-      if (urlPaths.length > 0) {
-        urlPaths.forEach((p) => newParams.append('urlPath', p))
-        newParams.set('pathOperator', pathOperator)
-      } else {
-        newParams.delete('pathOperator')
       }
       if (sidegroup) {
         newParams.set('sidegroupId', String(sidegroup.id))
@@ -472,9 +496,9 @@ export const useTrafficAnalysis = () => {
     } catch (err) {
       console.error('Error fetching traffic data:', err)
       const message = err instanceof Error ? err.message : 'Det oppstod en feil ved henting av data.'
-      setError(message)
+      if (isMounted.current) setError(message)
     } finally {
-      setLoading(false)
+      if (isMounted.current) setLoading(false)
     }
   }, [
     selectedWebsite,
