@@ -42,7 +42,9 @@ jobs:
             echo "::error::Tag not found: $TAG"
             exit 1
           fi
+          # Release tags are annotated and have their own SHA. ^{commit} gives the commit they point to.
           SHA="$(git rev-parse "${TAG}^{commit}")"
+          # The tag message is the image reference, written by the shared deploy workflow.
           IMAGE="$(git tag --list "$TAG" --format='%(contents:subject)')"
           if [ -z "$IMAGE" ]; then
             echo "::error::Tag $TAG has no image in its message"

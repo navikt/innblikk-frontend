@@ -25,13 +25,20 @@ jobs:
 
       - name: 'Find newest release tag'
         id: release
+        # Explicit bash adds pipefail, so a failed git ls-remote stops the job instead of looking like "no tags".
+        shell: bash
         run: |
-          TAG="$(git ls-remote --tags --refs origin 'release-*' | cut -f2 | sed 's|^refs/tags/||' | sort -r | head -n1)"
+          # List release tags on GitHub and pick the newest. The timestamp in the name
+          # (release-YYYYMMDD-HHMMSS) sorts alphabetically in time order. tail reads the whole
+          # list, so sort is not cut off when there are many tags.
+          TAG="$(git ls-remote --tags --refs origin 'release-*' | cut -f2 | sed 's|^refs/tags/||' | sort | tail -n1)"
+          # Without a sha output, the build and deploy jobs are skipped.
           if [ -z "$TAG" ]; then
             echo "::notice::No release tag yet. Nothing to refresh until the next release."
             exit 0
           fi
           git fetch --quiet --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          # Release tags are annotated and have their own SHA. ^{commit} gives the commit they point to.
           SHA="$(git rev-parse "${TAG}^{commit}")"
           echo "Refreshing $TAG ($SHA)"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
