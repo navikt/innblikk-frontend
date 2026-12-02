@@ -44,10 +44,10 @@ jobs:
           fi
           # Release tags are annotated and have their own SHA. ^{commit} gives the commit they point to.
           SHA="$(git rev-parse "${TAG}^{commit}")"
-          # The tag message is the image reference, written by the shared deploy workflow.
+          # The tag message is the image reference with digest, written by the shared deploy workflow.
           IMAGE="$(git tag --list "$TAG" --format='%(contents:subject)')"
-          if [ -z "$IMAGE" ]; then
-            echo "::error::Tag $TAG has no image in its message"
+          if [[ "$IMAGE" != *@sha256:* ]]; then
+            echo "::error::Tag $TAG has no image with digest in its message"
             exit 1
           fi
           echo "Rolling back to $TAG: $IMAGE ($SHA)"
