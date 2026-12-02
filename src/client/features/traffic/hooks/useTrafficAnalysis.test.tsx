@@ -1,6 +1,6 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
@@ -48,13 +48,30 @@ vi.mock('../api/trafficApi', () => ({
 }))
 
 import { useTrafficAnalysis } from './useTrafficAnalysis.ts'
+import { preserveSharedAnalysisParams } from '../../../shared/lib/analysisNavigation.ts'
 
 const website = { id: 'site-1', name: 'Nav', domain: 'nav.no', teamId: 'team-1', createdAt: '2023-01-01T00:00:00Z' }
 const sidegroup = { id: '42', name: 'Jobber', websiteId: 'site-1', include: ['/jobs'] }
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <MemoryRouter initialEntries={['/trafikkanalyse']}>{children}</MemoryRouter>
-)
+const wrapper = ({ children }: { children: ReactNode }) => <BrowserRouter>{children}</BrowserRouter>
+
+function TrafficNavigationProbe() {
+  const { setUrlPaths, setSelectedWebsite } = useTrafficAnalysis()
+  const { search } = useLocation()
+  return (
+    <>
+      <button onClick={() => setSelectedWebsite(website)}>Select website</button>
+      <button onClick={() => setUrlPaths(['/designsystemet', '/komponenter'])}>Change paths</button>
+      <button onClick={() => setUrlPaths([])}>Clear paths</button>
+      <Link to={preserveSharedAnalysisParams('/klikkoversikt', search)}>Klikkoversikt</Link>
+    </>
+  )
+}
+
+function DestinationProbe() {
+  const [params] = useSearchParams()
+  return <output data-testid="destination-paths">{JSON.stringify(params.getAll('urlPath'))}</output>
+}
 
 describe('useTrafficAnalysis sidegroup filter', () => {
   beforeEach(() => {
@@ -67,6 +84,53 @@ describe('useTrafficAnalysis sidegroup filter', () => {
       error: false,
     }))
     window.history.replaceState({}, '', '/trafikkanalyse')
+  })
+
+  it('carries changed URL paths into another analysis page instead of the old homepage filter', async () => {
+    window.history.replaceState({}, '', '/trafikkanalyse?websiteId=site-1&urlPath=%2F')
+    render(
+      <BrowserRouter>
+        <Routes>
+          <Route path="/trafikkanalyse" element={<TrafficNavigationProbe />} />
+          <Route path="/klikkoversikt" element={<DestinationProbe />} />
+        </Routes>
+      </BrowserRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Select website' }))
+    await waitFor(() => expect(fetchTrafficSeriesMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Change paths' }))
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Klikkoversikt' })).toHaveAttribute(
+        'href',
+        expect.stringContaining('urlPath=%2Fdesignsystemet&urlPath=%2Fkomponenter'),
+      ),
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Klikkoversikt' }))
+    expect(screen.getByTestId('destination-paths')).toHaveTextContent('["/designsystemet","/komponenter"]')
+    expect(new URLSearchParams(window.location.search).get('websiteId')).toBe('site-1')
+  })
+
+  it('removes cleared URL paths from analysis navigation', async () => {
+    window.history.replaceState({}, '', '/trafikkanalyse?websiteId=site-1&urlPath=%2Fdesignsystemet')
+    render(
+      <BrowserRouter>
+        <Routes>
+          <Route path="/trafikkanalyse" element={<TrafficNavigationProbe />} />
+          <Route path="/klikkoversikt" element={<DestinationProbe />} />
+        </Routes>
+      </BrowserRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Select website' }))
+    await waitFor(() => expect(fetchTrafficSeriesMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear paths' }))
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Klikkoversikt' })).not.toHaveAttribute(
+        'href',
+        expect.stringContaining('urlPath='),
+      ),
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Klikkoversikt' }))
+    expect(screen.getByTestId('destination-paths')).toHaveTextContent('[]')
   })
 
   it('automatically refreshes after filter and website changes', async () => {
@@ -162,10 +226,7 @@ describe('useTrafficAnalysis sidegroup filter', () => {
 
   it('restores a sidegroup from the URL before the first traffic request', async () => {
     window.history.replaceState({}, '', '/trafikkanalyse?sidegroupId=42')
-    const sidegroupWrapper = ({ children }: { children: ReactNode }) => (
-      <MemoryRouter initialEntries={['/trafikkanalyse?sidegroupId=42']}>{children}</MemoryRouter>
-    )
-    const { result } = renderHook(() => useTrafficAnalysis(), { wrapper: sidegroupWrapper })
+    const { result } = renderHook(() => useTrafficAnalysis(), { wrapper })
 
     act(() => result.current.setSelectedWebsite(website))
 
@@ -189,10 +250,7 @@ describe('useTrafficAnalysis sidegroup filter', () => {
   it('does not fetch whole-site data when the shared sidegroup cannot be resolved', async () => {
     useSidegroupsMock.mockImplementation(() => ({ sidegroups: [], loading: false, error: true }))
     window.history.replaceState({}, '', '/trafikkanalyse?sidegroupId=42')
-    const sidegroupWrapper = ({ children }: { children: ReactNode }) => (
-      <MemoryRouter initialEntries={['/trafikkanalyse?sidegroupId=42']}>{children}</MemoryRouter>
-    )
-    const { result } = renderHook(() => useTrafficAnalysis(), { wrapper: sidegroupWrapper })
+    const { result } = renderHook(() => useTrafficAnalysis(), { wrapper })
 
     act(() => result.current.setSelectedWebsite(website))
 

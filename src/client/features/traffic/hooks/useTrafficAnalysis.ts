@@ -54,7 +54,7 @@ export const useTrafficAnalysis = () => {
   const [selectedWebsite, setSelectedWebsite] = useState<Website | null>(null)
   const usesCookies = useCookieSupport(selectedWebsite?.domain, selectedWebsite?.id)
   const cookieStartDate = useCookieStartDate(selectedWebsite?.domain, selectedWebsite?.id)
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const [sidegroupUrlId, setSidegroupUrlId] = useState(() => searchParams.get('sidegroupId'))
   const [sidegroupReadyWebsiteId, setSidegroupReadyWebsiteId] = useState<string | null>(null)
@@ -153,11 +153,11 @@ export const useTrafficAnalysis = () => {
         setError(null)
         const url = new URL(window.location.href)
         url.searchParams.delete('sidegroupId')
-        window.history.replaceState({}, '', url.toString())
+        setSearchParams(url.searchParams, { replace: true, preventScrollReset: true })
       }
       setSelectedWebsite(website)
     },
-    [selectedWebsite?.id],
+    [selectedWebsite?.id, setSearchParams],
   )
   const handleSidegroupChange = useCallback(
     (nextSidegroup: Sidegroup | null) => {
@@ -467,7 +467,7 @@ export const useTrafficAnalysis = () => {
         newParams.delete('to')
       }
 
-      window.history.replaceState({}, '', `${window.location.pathname}?${newParams.toString()}`)
+      setSearchParams(newParams, { replace: true, preventScrollReset: true })
       setLastAppliedFilterKey(appliedFilterKey)
     } catch (err) {
       console.error('Error fetching traffic data:', err)
@@ -491,6 +491,7 @@ export const useTrafficAnalysis = () => {
     period,
     buildFilterKey,
     getCountByQueryParams,
+    setSearchParams,
   ])
 
   useEffect(() => {
