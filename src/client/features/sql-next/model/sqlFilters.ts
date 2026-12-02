@@ -2,10 +2,10 @@ import { format } from 'sql-formatter'
 import { restorePlaceholders, sanitizePlaceholders } from '../../sql/utils/sqlProcessing'
 import { applyAutomaticFilters } from './automaticFilters'
 import { addTemporaryField, getSqlCode, removeTemporaryField } from './sqlCode'
+import { getUmamiViewsDataset, umamiFilterableTablesPattern } from '../../../shared/lib/runtimeConfig'
 
 const NOT_AN_ALIAS =
   /^(?:LEFT|RIGHT|INNER|FULL|CROSS|JOIN|WHERE|GROUP|ORDER|LIMIT|HAVING|QUALIFY|WINDOW|ON|USING|UNION)$/i
-const FILTERABLE_TABLE = /(?:^|\.)(?:umami_views\.(?:event|session|event_data)|umami\.public_website)$/i
 const PERIOD_BLOCK = '[[AND {{created_at}}]]'
 
 export interface FilterTarget {
@@ -51,7 +51,7 @@ export const getFilterTargets = (query: string): FilterTarget[] => {
       .slice(start, start + match[1].length)
       .replace(/[,;)]+$/, '')
       .replace(/`/g, '')
-    if (!FILTERABLE_TABLE.test(table)) continue
+    if (!new RegExp(`(?:^|\\.)${umamiFilterableTablesPattern()}$`, 'i').test(table)) continue
     const alias = match[2] && !NOT_AN_ALIAS.test(match[2]) ? match[2] : null
     const name = table.split('.').pop()!
     targets.push({ label: alias ?? name, reference: alias ?? `\`${table}\`` })
@@ -62,7 +62,7 @@ export const getFilterTargets = (query: string): FilterTarget[] => {
 export const getFilterEdit = (query: string, projectId: string, choice: FilterChoice): FilterEdit => {
   if (!choice.website && !choice.period) return { snippet: '', sql: null }
   const withWebsite = choice.website || (choice.period && periodNeedsWebsite(query))
-  const eventTable = `\`${projectId}.umami_views.event\``
+  const eventTable = `\`${projectId}.${getUmamiViewsDataset()}.event\``
   const website = `${choice.reference ? `${choice.reference}.` : ''}website_id = '{{website_id}}'`
   const newWhere = `WHERE ${website}${choice.period ? `\n  ${PERIOD_BLOCK}` : ''}`
 

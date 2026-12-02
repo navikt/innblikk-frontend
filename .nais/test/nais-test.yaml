@@ -57,6 +57,10 @@ spec:
       value: production
     - name: GCP_PROJECT_ID
       value: team-researchops-dev-4396
+    - name: UMAMI_DATASET
+      value: umami_test
+    - name: UMAMI_VIEWS_DATASET
+      value: umami_views_test
     - name: BACKEND_BASE_URL
       value: http://reops-innblikk-backend-test.team-researchops.svc.cluster.local
     - name: BACKEND_WS_HOST

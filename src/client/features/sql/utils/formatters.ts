@@ -1,4 +1,4 @@
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig'
+import { getGcpProjectId, getUmamiDataset } from '../../../shared/lib/runtimeConfig'
 
 export { getGcpProjectId }
 
@@ -6,7 +6,7 @@ export const getDefaultQuery = () => `SELECT
   website_id,
   name
 FROM 
-  \`${getGcpProjectId()}.umami.public_website\`
+  \`${getGcpProjectId()}.${getUmamiDataset()}.public_website\`
 LIMIT 
   100;`
 

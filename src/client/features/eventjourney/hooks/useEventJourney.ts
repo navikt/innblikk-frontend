@@ -11,6 +11,7 @@ import {
 } from '../../../shared/lib/utils'
 import { fetchEventJourneys } from '../api/eventJourneyApi'
 import type { JourneyStats, QueryStats } from '../model/types'
+import { rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
 type CachedJourneyResult = {
   data: { path: string[]; count: number }[]
@@ -21,10 +22,7 @@ type CachedJourneyResult = {
 
 const eventJourneyCache = new Map<string, CachedJourneyResult>()
 
-const normalizeGeneratedSql = (sql: string): string =>
-  sql
-    .replace(/umami\.public_website_event/gi, 'umami_views.event')
-    .replace(/umami\.public_session/gi, 'umami_views.session')
+const normalizeGeneratedSql = (sql: string): string => rewriteRawUmamiTablesToViews(sql)
 
 export const useEventJourney = () => {
   const [selectedWebsite, setSelectedWebsite] = useState<Website | null>(null)

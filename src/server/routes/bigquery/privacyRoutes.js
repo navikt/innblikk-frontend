@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging } from '../../bigquery/audit.js'
 import { requireBigQuery, getNavIdent, getDryRunStats, MAX_BYTES_BILLED, prepareGeneratedSql } from './helpers.js'
 import { logger } from '../../logger.js'
@@ -60,7 +61,7 @@ export function createPrivacyRoutes({ bigquery, GCP_PROJECT_ID }) {
           const [siteRows] = await bigquery.query(
             addAuditLogging(
               {
-                query: `SELECT website_id, name FROM \`${GCP_PROJECT_ID}.umami.public_website\``,
+                query: `SELECT website_id, name FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website\``,
                 maximumBytesBilled: MAX_BYTES_BILLED,
               },
               navIdent,
@@ -97,7 +98,7 @@ export function createPrivacyRoutes({ bigquery, GCP_PROJECT_ID }) {
                     ${type === 'E-post' ? `COUNT(DISTINCT CASE WHEN NOT REGEXP_CONTAINS(${check.column}, r'@nav') THEN ${check.column} END)` : '0'} as unique_other_count,
                     ARRAY_AGG(DISTINCT ${check.column} LIMIT 5) as examples,
                     ${relatedPathsExpression} as related_paths
-                FROM \`${GCP_PROJECT_ID}.umami.${check.table}\`
+                FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.${check.table}\`
                 WHERE website_id = @websiteId
                 AND created_at BETWEEN @startDate AND @endDate
                 AND REGEXP_CONTAINS(${check.column}, r'${pattern}')
@@ -122,7 +123,7 @@ export function createPrivacyRoutes({ bigquery, GCP_PROJECT_ID }) {
                     ${type === 'E-post' ? `COUNT(DISTINCT CASE WHEN NOT REGEXP_CONTAINS(${check.column}, r'@nav') THEN ${check.column} END)` : '0'} as unique_other_count,
                     ARRAY_AGG(DISTINCT ${check.column} LIMIT 5) as examples,
                     ${relatedPathsExpression} as related_paths
-                FROM \`${GCP_PROJECT_ID}.umami.${check.table}\`
+                FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.${check.table}\`
                 WHERE created_at BETWEEN @startDate AND @endDate
                 AND REGEXP_CONTAINS(${check.column}, r'${pattern}')
                 ${extraFilter}
@@ -149,8 +150,8 @@ export function createPrivacyRoutes({ bigquery, GCP_PROJECT_ID }) {
                   ${type === 'E-post' ? `COUNT(DISTINCT CASE WHEN NOT REGEXP_CONTAINS(p.string_value, r'@nav') THEN p.string_value END)` : '0'} as unique_other_count,
               ARRAY_AGG(DISTINCT p.string_value LIMIT 5) as examples,
               ARRAY_AGG(DISTINCT e.url_path IGNORE NULLS LIMIT 5) as related_paths
-              FROM \`${GCP_PROJECT_ID}.umami.public_website_event\` e
-              JOIN \`${GCP_PROJECT_ID}.umami_views.event_data\` d
+              FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website_event\` e
+              JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event_data\` d
                   ON e.event_id = d.website_event_id
                   AND e.website_id = d.website_id
                   AND e.created_at = d.created_at
@@ -174,8 +175,8 @@ export function createPrivacyRoutes({ bigquery, GCP_PROJECT_ID }) {
                   ${type === 'E-post' ? `COUNT(DISTINCT CASE WHEN NOT REGEXP_CONTAINS(p.string_value, r'@nav') THEN p.string_value END)` : '0'} as unique_other_count,
               ARRAY_AGG(DISTINCT p.string_value LIMIT 5) as examples,
               ARRAY_AGG(DISTINCT e.url_path IGNORE NULLS LIMIT 5) as related_paths
-              FROM \`${GCP_PROJECT_ID}.umami.public_website_event\` e
-              JOIN \`${GCP_PROJECT_ID}.umami_views.event_data\` d
+              FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website_event\` e
+              JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event_data\` d
                   ON e.event_id = d.website_event_id
                   AND e.website_id = d.website_id
                   AND e.created_at = d.created_at

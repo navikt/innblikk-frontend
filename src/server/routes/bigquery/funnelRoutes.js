@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging, substituteQueryParameters } from '../../bigquery/audit.js'
 import { logger } from '../../logger.js'
 import {
@@ -137,7 +138,7 @@ export function createFunnelRoutes({ bigquery, GCP_PROJECT_ID }) {
                       ELSE NULL
                   END as step_value,
                   created_at
-              FROM \`${GCP_PROJECT_ID}.umami_views.event\`
+              FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\`
               WHERE website_id = @websiteId
                 AND created_at BETWEEN @startDate AND @endDate
                 AND event_type IN (${eventTypesList})
@@ -173,7 +174,7 @@ export function createFunnelRoutes({ bigquery, GCP_PROJECT_ID }) {
 
             return `EXISTS (
                 SELECT 1
-                FROM \`${GCP_PROJECT_ID}.umami_views.event_data\` d_${index}_${pIdx}
+                FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event_data\` d_${index}_${pIdx}
                 CROSS JOIN UNNEST(d_${index}_${pIdx}.event_parameters) p_${index}_${pIdx}
                 WHERE d_${index}_${pIdx}.website_event_id = e.event_id
                   AND d_${index}_${pIdx}.website_id = e.website_id
@@ -369,7 +370,7 @@ export function createFunnelRoutes({ bigquery, GCP_PROJECT_ID }) {
                       ELSE NULL
                   END as step_value,
                   created_at
-              FROM \`${GCP_PROJECT_ID}.umami_views.event\`
+              FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\`
               WHERE website_id = @websiteId
                 AND created_at BETWEEN @startDate AND @endDate
                 AND event_type IN (${eventTypesList})
@@ -405,7 +406,7 @@ export function createFunnelRoutes({ bigquery, GCP_PROJECT_ID }) {
 
             return `EXISTS (
                 SELECT 1
-                FROM \`${GCP_PROJECT_ID}.umami_views.event_data\` d_${index}_${pIdx}
+                FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event_data\` d_${index}_${pIdx}
                 CROSS JOIN UNNEST(d_${index}_${pIdx}.event_parameters) p_${index}_${pIdx}
                 WHERE d_${index}_${pIdx}.website_event_id = e.event_id
                   AND d_${index}_${pIdx}.website_id = e.website_id

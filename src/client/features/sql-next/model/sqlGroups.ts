@@ -8,6 +8,7 @@ import { buildSidegroupSqlCondition } from '../../../shared/lib/sidegroupSql'
 import { sanitizePlaceholders, restorePlaceholders } from '../../sql/utils/sqlProcessing'
 import { addFiltersWithParser } from './sqlFilters'
 import { addTemporaryField, removeTemporaryField } from './sqlCode'
+import { getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 
 export type SqlGroup = { kind: 'sidegroup'; group: Sidegroup } | { kind: 'cohort'; group: CohortDetailDto }
 
@@ -21,7 +22,7 @@ export function addGroupsToSql(
   const parser = new Parser()
   const initial = !query.trim() || /^\s*SELECT\s*$/i.test(query)
   const { sanitized, placeholders } = sanitizePlaceholders(
-    initial ? `SELECT * FROM \`${projectId}.umami_views.event\`` : query,
+    initial ? `SELECT * FROM \`${projectId}.${getUmamiViewsDataset()}.event\`` : query,
     'parse',
   )
   const parsed = parser.astify(addTemporaryField(sanitized))
@@ -32,8 +33,8 @@ export function addGroupsToSql(
   }
   const sources = Array.isArray(ast.from) ? ast.from : []
   const source =
-    sources.find((entry) => 'table' in entry && entry.table === `${projectId}.umami_views.event`) ??
-    sources.find((entry) => 'table' in entry && entry.table === `${projectId}.umami_views.session`)
+    sources.find((entry) => 'table' in entry && entry.table === `${projectId}.${getUmamiViewsDataset()}.event`) ??
+    sources.find((entry) => 'table' in entry && entry.table === `${projectId}.${getUmamiViewsDataset()}.session`)
   if (!source || !('table' in source) || typeof source.table !== 'string') {
     throw new Error('Legg til Hendelser eller Brukerdetaljer før du legger til grupper.')
   }
@@ -42,7 +43,7 @@ export function addGroupsToSql(
   const conditions = groups.map((selection) => {
     const { group } = selection
     if (selection.kind === 'sidegroup') {
-      if (source.table !== `${projectId}.umami_views.event`) {
+      if (source.table !== `${projectId}.${getUmamiViewsDataset()}.event`) {
         throw new Error('Legg til Hendelser med JOIN før du legger til en sidegruppe.')
       }
       return buildSidegroupSqlCondition(selection.group, `${reference}.url_path`)
@@ -71,18 +72,18 @@ export function addGroupsToSql(
     check(selection.group.root, new Set([selection.group.id]), 0)
     const expression = resolveNodeToSql(selection.group.root!, {
       outerAlias: 'group_member',
-      eventsTable: `\`${projectId}.umami_views.event\``,
+      eventsTable: `\`${projectId}.${getUmamiViewsDataset()}.event\``,
       visitorIdColumn: 'session_id',
       resolveCohortRef: lookup,
       resolveFieldTable: (field) =>
         (SESSION_COLUMNS as readonly string[]).includes(field)
           ? {
-              table: `\`${projectId}.umami_views.session\``,
+              table: `\`${projectId}.${getUmamiViewsDataset()}.session\``,
               joinColumn: 'session_id',
             }
           : undefined,
       resolveEventParamsJoin: () => ({
-        table: `\`${projectId}.umami_views.event_data\``,
+        table: `\`${projectId}.${getUmamiViewsDataset()}.event_data\``,
         joinOn: [
           { rowColumn: 'event_id', viewColumn: 'website_event_id' },
           { rowColumn: 'website_id', viewColumn: 'website_id' },
@@ -91,7 +92,7 @@ export function addGroupsToSql(
       }),
     })
     return `${reference}.session_id IN (
-      SELECT group_member.session_id FROM \`${projectId}.umami_views.event\` group_member
+      SELECT group_member.session_id FROM \`${projectId}.${getUmamiViewsDataset()}.event\` group_member
       WHERE ${expression}
     )`
   })

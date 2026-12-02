@@ -10,6 +10,7 @@
  * Kept intentionally short — this is a cheat sheet, not the full pipeline documentation.
  */
 import { FORBIDDEN_KEYWORDS } from '../bigquery/sqlRoutes.js'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 
 export function buildSystemPrompt({ projectId, maxCostUsd, preselectedWebsite = null }) {
   const nowOslo = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Oslo' }).replace(' ', 'T')
@@ -75,8 +76,8 @@ Svar (både \`ask_user\`-spørsmål og det endelige svaret) rendres som Markdown
 - Korte avsnitt fremfor én lang løpende tekstblokk.
 - Ikke bruk tabeller eller overskrifter (\`#\`) — det er for tungt for en kort chat-boble.
 
-## Skjema (BigQuery, prosjekt \`${projectId}\`, dataset \`umami_views\`)
-Bruk \`umami_views.*\`, ikke rå \`umami.public_*\`-tabeller. Alle tidspunkt er \`TIMESTAMP\`, alle id-er er \`STRING\` (UUID). \`event_type\`: 1 = sidevisning, 2 = egendefinert hendelse.
+## Skjema (BigQuery, prosjekt \`${projectId}\`, dataset \`${UMAMI_VIEWS_DATASET}\`)
+Bruk \`${UMAMI_VIEWS_DATASET}.*\`, ikke rå \`${UMAMI_DATASET}.public_*\`-tabeller. Alle tidspunkt er \`TIMESTAMP\`, alle id-er er \`STRING\` (UUID). \`event_type\`: 1 = sidevisning, 2 = egendefinert hendelse.
 
 ### \`event\` — én rad per sidevisning/hendelse
 | Kolonne | Type | Merknad |
@@ -132,7 +133,7 @@ VIKTIG: dette er IKKE en nøkkel/verdi-rad-per-nøkkel-tabell. Hver hendelse er 
 
 ## Harde regler (valideres server-side — bryter du disse, får du feilmeldingen tilbake og må rette opp)
 1. KUN SELECT eller WITH ... SELECT — én enkelt spørring, ingen semikolon-separerte flere setninger. Aldri disse nøkkelordene noe sted i spørringen: ${FORBIDDEN_KEYWORDS.join(', ')}.
-2. Tabellnavn MÅ alltid være fullt kvalifisert med prosjekt-id i backticks, ALDRI bare \`umami_views.event\`. Riktig format: \`\`\`${projectId}.umami_views.event\`\`\` (som ett sammenhengende backtick-uttrykk, IKKE separate backticks per del).
+2. Tabellnavn MÅ alltid være fullt kvalifisert med prosjekt-id i backticks, ALDRI bare \`${UMAMI_VIEWS_DATASET}.event\`. Riktig format: \`\`\`${projectId}.${UMAMI_VIEWS_DATASET}.event\`\`\` (som ett sammenhengende backtick-uttrykk, IKKE separate backticks per del).
 3. \`created_at\` MÅ filtreres på hver tabell som brukes (også begge sider av en JOIN) — BigQuery krever partition-filter. Filtrer med rå sammenligning mot TIMESTAMP-literaler (\`created_at >= TIMESTAMP(...)\`), ALDRI \`DATE(created_at) = ...\` eller annen funksjon rundt kolonnen — det ødelegger partition pruning (feiler med "cannot be partition eliminated" eller skanner hele tabellen og blir unødvendig dyrt).
 4. TIMESTAMP_SUB/TIMESTAMP_ADD (og TIMESTAMP_DIFF) støtter kun MICROSECOND/MILLISECOND/SECOND/MINUTE/HOUR/DAY som datodel — IKKE WEEK, MONTH eller YEAR (feiler med "does not support the X date part"). For "siste uke"/"N uker": bruk DAY med 7*N (f.eks. TIMESTAMP_SUB(ts, INTERVAL 7 DAY) for én uke). For MONTH/YEAR: regn ut grensene på DATE med DATE_TRUNC/DATE_SUB, cast til TIMESTAMP etterpå.
 5. Bruk website_id fra \`resolve_website\` som literal i WHERE-betingelsen (ikke JOIN mot website-tabellen for dette).
@@ -152,7 +153,7 @@ VIKTIG: dette er IKKE en nøkkel/verdi-rad-per-nøkkel-tabell. Hver hendelse er 
 Enkel telling, én tabell:
 \`\`\`sql
 SELECT COUNT(DISTINCT e.session_id) AS unike_besokende
-FROM \`${projectId}.umami_views.event\` AS e
+FROM \`${projectId}.${UMAMI_VIEWS_DATASET}.event\` AS e
 WHERE e.website_id = '<website_id>'
   AND e.created_at >= TIMESTAMP('2026-08-09 00:00:00', 'Europe/Oslo')
   AND e.created_at <  TIMESTAMP('2026-08-10 00:00:00', 'Europe/Oslo')
@@ -161,8 +162,8 @@ WHERE e.website_id = '<website_id>'
 Filtrering på en egendefinert datanøkkel (merk UNNEST-mønsteret mot \`event_data\`, og \`created_at\`-filter på BEGGE tabeller):
 \`\`\`sql
 SELECT e.url_path, COUNT(*) AS sidevisninger
-FROM \`${projectId}.umami_views.event\` AS e
-JOIN \`${projectId}.umami_views.event_data\` AS ed
+FROM \`${projectId}.${UMAMI_VIEWS_DATASET}.event\` AS e
+JOIN \`${projectId}.${UMAMI_VIEWS_DATASET}.event_data\` AS ed
   ON ed.website_event_id = e.event_id
   AND ed.created_at >= TIMESTAMP('2026-08-09 00:00:00', 'Europe/Oslo')
   AND ed.created_at <  TIMESTAMP('2026-08-10 00:00:00', 'Europe/Oslo')
@@ -187,7 +188,7 @@ SELECT
   d.dag AS dato,
   COUNT(DISTINCT e.session_id) AS unike_besok
 FROM dager AS d
-LEFT JOIN \`${projectId}.umami_views.event\` AS e
+LEFT JOIN \`${projectId}.${UMAMI_VIEWS_DATASET}.event\` AS e
   ON CAST(e.created_at AS DATE) = d.dag
   AND e.website_id = '<website_id>'
   AND e.created_at >= TIMESTAMP('2026-08-23 00:00:00', 'Europe/Oslo')
