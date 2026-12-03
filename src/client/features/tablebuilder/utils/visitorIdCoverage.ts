@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig.ts'
 import type { Row } from '../../sql/model/types.ts'
 
 export type VisitorIdCoverage = { total: number; withDistinctId: number }
@@ -24,7 +24,7 @@ export const useVisitorIdCoverage = (websiteId: string | undefined, startDate?: 
     if (!websiteId || !startDay || !endDay) return
     const controller = new AbortController()
     const query = `SELECT COUNT(*) AS total, COUNTIF(NULLIF(distinct_id, '') IS NOT NULL) AS with_id
-FROM \`${getGcpProjectId()}.umami_views.session\`
+FROM \`${getGcpProjectId()}.${getUmamiViewsDataset()}.session\`
 WHERE website_id = '${websiteId.replace(/[^a-zA-Z0-9-]/g, '')}'
   AND created_at BETWEEN TIMESTAMP('${startDay}') AND TIMESTAMP_ADD(TIMESTAMP('${endDay}'), INTERVAL 1 DAY)`
     fetch('/api/bigquery', {

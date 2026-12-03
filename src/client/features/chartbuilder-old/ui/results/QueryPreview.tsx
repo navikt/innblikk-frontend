@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useFeatureFlag } from '../../../../shared/hooks/useFeatureFlag.ts'
-import { getGcpProjectId } from '../../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../../shared/lib/runtimeConfig.ts'
 import { Heading, Link, Button, Alert, Modal, TextField, Select, UNSAFE_Combobox } from '@navikt/ds-react'
 import { ArrowCirclepathReverseIcon, ExternalLinkIcon, FilesIcon } from '@navikt/aksel-icons'
 import type { ILineChartProps, IVerticalBarChartProps } from '@fluentui/react-charting'
@@ -332,7 +332,7 @@ const QueryPreview = ({
       const projectId = getGcpProjectId()
       const fromSql = `TIMESTAMP('${format(dateRange.from, 'yyyy-MM-dd')}')`
       const toSql = `TIMESTAMP('${format(dateRange.to, 'yyyy-MM-dd')}T23:59:59')`
-      const replacement = `AND \`${projectId}.umami_views.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
+      const replacement = `AND \`${projectId}.${getUmamiViewsDataset()}.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
       processedSql = processedSql.replace(/\[\[\s*AND\s*\{\{created_at\}\}\s*\]\]/gi, replacement)
     }
 

@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging } from '../../bigquery/audit.js'
 import { logger } from '../../logger.js'
 import {
@@ -115,7 +116,7 @@ const buildEventParamFilters = (step, prefix, alias = 'b', projectId) => {
 
     return `EXISTS (
       SELECT 1
-      FROM \`${projectId}.umami_views.event_data\` d_${prefix}_${index}
+      FROM \`${projectId}.${UMAMI_VIEWS_DATASET}.event_data\` d_${prefix}_${index}
       CROSS JOIN UNNEST(d_${prefix}_${index}.event_parameters) p_${prefix}_${index}
       WHERE d_${prefix}_${index}.website_event_id = ${alias}.event_id
         AND d_${prefix}_${index}.website_id = ${alias}.website_id
@@ -193,9 +194,9 @@ export function createGoalCompletionRoutes({ bigquery, GCP_PROJECT_ID }) {
       const hasCountBySwitchAt = Number.isFinite(countBySwitchAtMs)
       const useDistinctId = countBy === 'distinct_id'
       const useSwitch = useDistinctId && hasCountBySwitchAt
-      const fromClause = `\`${GCP_PROJECT_ID}.umami.public_website_event\` e ${
+      const fromClause = `\`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website_event\` e ${
         useDistinctId
-          ? `LEFT JOIN \`${GCP_PROJECT_ID}.umami_views.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
+          ? `LEFT JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
           : ''
       }`
       const userIdExpression = useSwitch

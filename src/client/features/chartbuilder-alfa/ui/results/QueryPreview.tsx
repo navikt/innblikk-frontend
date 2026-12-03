@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { Events } from '@navikt/analytics-types'
 import { trackEvent } from '../../../../shared/lib/trackEvent.ts'
 import { useFeatureFlag } from '../../../../shared/hooks/useFeatureFlag.ts'
-import { getGcpProjectId } from '../../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../../shared/lib/runtimeConfig.ts'
 import {
   Heading,
   Link,
@@ -375,7 +375,7 @@ const QueryPreview = ({
       const osloTz = 'Europe/Oslo'
       const fromSql = `TIMESTAMP('${format(dateRange.from, 'yyyy-MM-dd')}', '${osloTz}')`
       const toSql = `TIMESTAMP('${format(dateRange.to, 'yyyy-MM-dd')}T23:59:59', '${osloTz}')`
-      const concreteClause = `\`${projectId}.umami_views.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
+      const concreteClause = `\`${projectId}.${getUmamiViewsDataset()}.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
       const placeholderPattern = /\[\[\s*AND\s*\{\{created_at\}\}\s*\]\]/gi
 
       if (preserveMetabasePlaceholders) {

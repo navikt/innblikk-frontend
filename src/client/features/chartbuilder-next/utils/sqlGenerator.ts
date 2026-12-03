@@ -1,6 +1,6 @@
 import type { ChartConfig, Filter, Metric, Parameter, SegmentDefinition } from '../../../shared/types/chart.ts'
 import type { CohortDetailDto } from '../../../shared/types/cohort.ts'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig.ts'
 import { DATE_FORMATS } from '../model/constants.ts'
 import { sanitizeColumnName, sanitizeFieldNameForBigQuery } from './sanitize.ts'
 import { getParameterAggregator } from './metricColumns.ts'
@@ -317,7 +317,7 @@ export const getMetricSQLByType = (
           return `ROUND(
               100.0 * COUNT(DISTINCT base_query.${column}) / NULLIF((
                 SELECT COUNT(DISTINCT ${column}) 
-                FROM \`${projectId}.umami_views.event\`
+                FROM \`${projectId}.${getUmamiViewsDataset()}.event\`
                 WHERE website_id = '${websiteId}'${subqueryFilters}
               ), 0)
             , 1) as ${quotedAlias}`
@@ -325,7 +325,7 @@ export const getMetricSQLByType = (
           return `ROUND(
               100.0 * COUNT(DISTINCT base_query.${column}) / NULLIF((
                 SELECT COUNT(DISTINCT ${column})
-                FROM \`${projectId}.umami_views.event\`
+                FROM \`${projectId}.${getUmamiViewsDataset()}.event\`
                 WHERE website_id = '${websiteId}'${subqueryFilters}
               ), 0)
             , 1) as ${quotedAlias}`
@@ -365,8 +365,8 @@ export const generateSQLCore = (
   )
 
   const projectId = getGcpProjectId()
-  const fullWebsiteTable = `\`${projectId}.umami_views.event\``
-  const fullSessionTable = `\`${projectId}.umami_views.session\``
+  const fullWebsiteTable = `\`${projectId}.${getUmamiViewsDataset()}.event\``
+  const fullSessionTable = `\`${projectId}.${getUmamiViewsDataset()}.session\``
   const websiteId = config.website.id
 
   const hasInteractiveFieldFilter = filters.some(
@@ -519,7 +519,7 @@ export const generateSQLCore = (
     sql += '    MIN(created_at) AS first_event_time,\n'
     sql +=
       '    CASE WHEN COUNT(*) > 1 THEN TIMESTAMP_DIFF(MAX(created_at), MIN(created_at), SECOND) ELSE 0 END AS duration_seconds\n'
-    sql += `  FROM \`${projectId}.umami_views.event\`\n`
+    sql += `  FROM \`${projectId}.${getUmamiViewsDataset()}.event\`\n`
     sql += `  WHERE website_id = '${config.website.id}'\n`
 
     if (hasInteractiveDateFilter) {
@@ -930,7 +930,7 @@ export const generateSQLCore = (
       config.metrics.some((metric) => metric.column?.startsWith('param_'))
 
     if (needsEventData) {
-      sql += `LEFT JOIN \`${projectId}.umami_views.event_data\` AS ed_view\n`
+      sql += `LEFT JOIN \`${projectId}.${getUmamiViewsDataset()}.event_data\` AS ed_view\n`
       sql += '  ON base_query.event_id = ed_view.website_event_id\n'
       sql += '  AND base_query.website_id = ed_view.website_id\n'
       sql += '  AND base_query.created_at = ed_view.created_at\n'

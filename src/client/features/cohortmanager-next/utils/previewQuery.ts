@@ -3,6 +3,7 @@ import { resolveNodeToSql } from '../../cohortmanager/utils/cohortSqlResolver.ts
 import { treeToDraft } from '../model/draft.ts'
 import { validateDraft } from './validate.ts'
 import { visitorIdExpression, type VisitorBasis } from '../../tablebuilder/utils/visitorIdCoverage.ts'
+import { getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 
 export interface PreviewQueryInput {
   projectId: string
@@ -73,12 +74,12 @@ export function buildPreviewQuery(input: PreviewQueryInput): string {
     }),
   })
   return `WITH preview_sessions AS (
-  SELECT session.* FROM \`${projectId}.umami_views.session\` session
+  SELECT session.* FROM \`${projectId}.${getUmamiViewsDataset()}.session\` session
   WHERE ${bounds('session')}
 ), preview_rows AS (
   SELECT event.*, session.distinct_id AS session_distinct_id,
     session.browser, session.os, session.device, session.country
-  FROM \`${projectId}.umami_views.event\` event
+  FROM \`${projectId}.${getUmamiViewsDataset()}.event\` event
   LEFT JOIN preview_sessions session ON event.session_id = session.session_id AND event.website_id = session.website_id
   WHERE ${bounds('event')}
 ), preview_events AS (
@@ -86,7 +87,7 @@ export function buildPreviewQuery(input: PreviewQueryInput): string {
 )${
     hasDetails
       ? `, preview_details AS (
-  SELECT detail.* FROM \`${projectId}.umami_views.event_data\` detail WHERE ${bounds('detail')}
+  SELECT detail.* FROM \`${projectId}.${getUmamiViewsDataset()}.event_data\` detail WHERE ${bounds('detail')}
 )`
       : ''
   }, preview_people AS (

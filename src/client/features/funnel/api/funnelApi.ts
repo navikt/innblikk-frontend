@@ -9,6 +9,7 @@ import type {
 } from '../model/types'
 import { getDateRangeFromPeriod } from '../../../shared/lib/utils'
 import { serializeStep, splitUrlStepInput } from '../utils/stepUtils'
+import { rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
 export const FUNNEL_REQUEST_TIMEOUT_MS = 120000
 
@@ -52,10 +53,7 @@ const getFetchError = (error: unknown): string => {
     : 'Kunne ikke hente data. Sjekk nettforbindelsen og prøv igjen.'
 }
 
-const normalizeGeneratedSql = (sql: string): string =>
-  sql
-    .replace(/umami\.public_website_event/gi, 'umami_views.event')
-    .replace(/umami\.public_session/gi, 'umami_views.session')
+const normalizeGeneratedSql = (sql: string): string => rewriteRawUmamiTablesToViews(sql)
 
 export interface FetchFunnelParams {
   websiteId: string

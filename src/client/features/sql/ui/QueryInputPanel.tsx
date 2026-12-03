@@ -1,6 +1,7 @@
 import { Button, Alert, Heading, BodyLong } from '@navikt/ds-react'
 import Editor from '@monaco-editor/react'
 import { XMarkIcon } from '@navikt/aksel-icons'
+import { getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 
 interface QueryInputPanelProps {
   query: string
@@ -52,13 +53,14 @@ export default function QueryInputPanel({
             Utdaterte tabeller oppdaget
           </Heading>
           <BodyLong>
-            Spørringen din bruker gamle tabellnavn. Vi anbefaler å bytte til de nye <code>umami_views</code> tabellene:
+            Spørringen din bruker gamle tabellnavn. Vi anbefaler å bytte til de nye{' '}
+            <code>{getUmamiViewsDataset()}</code> tabellene:
             <ul className="list-disc list-inside mt-2 text-sm">
               <li>
-                <code>public_website_event</code> &rarr; <code>umami_views.event</code>
+                <code>public_website_event</code> &rarr; <code>{getUmamiViewsDataset()}.event</code>
               </li>
               <li>
-                <code>public_session</code> &rarr; <code>umami_views.session</code>
+                <code>public_session</code> &rarr; <code>{getUmamiViewsDataset()}.session</code>
               </li>
             </ul>
           </BodyLong>
