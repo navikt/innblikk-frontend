@@ -27,14 +27,14 @@ export const buildSeriesUrl = (
   return url
 }
 
-export const fetchTrafficSeries = async (url: string): Promise<SeriesResponse> => {
-  const response = await fetch(url)
+export const fetchTrafficSeries = async (url: string, signal?: AbortSignal): Promise<SeriesResponse> => {
+  const response = await fetch(url, { signal })
   if (!response.ok) throw new Error('Kunne ikke hente trafikkdata')
   return response.json()
 }
 
-export const fetchPreviousTrafficSeries = async (url: string): Promise<SeriesResponse> => {
-  const response = await fetch(url)
+export const fetchPreviousTrafficSeries = async (url: string, signal?: AbortSignal): Promise<SeriesResponse> => {
+  const response = await fetch(url, { signal })
   if (!response.ok) throw new Error('Kunne ikke hente sammenligningsdata')
   return response.json()
 }

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
-import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
-import { format, parseISO } from 'date-fns'
+import { useNavigate } from 'react-router-dom'
+import { format } from 'date-fns'
+import { useAnalysisFilters } from '../../../shared/hooks/useAnalysisFilters'
 import type { ILineChartDataPoint } from '@fluentui/react-charting'
 import { Events, type KopierLenkeProperties } from '@navikt/analytics-types'
 import { trackEvent } from '../../../shared/lib/trackEvent.ts'
@@ -8,12 +9,7 @@ import { useCookieSupport, useCookieStartDate } from '../../../shared/hooks/useS
 import { formatSeriesAxisLabel, formatSeriesCalloutLabel } from '../../../shared/lib/seriesDateFormat.ts'
 import type { Website } from '../../../shared/types/chart.ts'
 import {
-  normalizeUrlToPath,
   getDateRangeFromPeriod,
-  getStoredPeriod,
-  savePeriodPreference,
-  getStoredMetricType,
-  saveMetricTypePreference,
   getCookieCountByParams,
   getCookieBadge,
   getVisitorLabelWithBadge,
@@ -54,112 +50,51 @@ export const useTrafficAnalysis = () => {
   const [selectedWebsite, setSelectedWebsite] = useState<Website | null>(null)
   const usesCookies = useCookieSupport(selectedWebsite?.domain, selectedWebsite?.id)
   const cookieStartDate = useCookieStartDate(selectedWebsite?.domain, selectedWebsite?.id)
-  const [searchParams, setSearchParams] = useSearchParams()
-  const { pathname } = useLocation()
+  const {
+    urlPaths,
+    setUrlPaths,
+    pathOperator,
+    setPathOperator,
+    sidegroupId: sidegroupUrlId,
+    setSidegroupId,
+    period,
+    setPeriod,
+    customStartDate,
+    setCustomStartDate,
+    customEndDate,
+    setCustomEndDate,
+    metricType,
+    setMetricType,
+    comparePrevious,
+    setComparePrevious: setComparePreviousPeriod,
+  } = useAnalysisFilters()
   const navigate = useNavigate()
-  const [sidegroupUrlId, setSidegroupUrlId] = useState(() => searchParams.get('sidegroupId'))
-  const [sidegroupReadyWebsiteId, setSidegroupReadyWebsiteId] = useState<string | null>(null)
-  const [sidegroupResolutionFailed, setSidegroupResolutionFailed] = useState(false)
 
-  // Initialize state from URL params - support multiple paths
-  const pathsFromUrl = searchParams.getAll('urlPath')
-  const initialPaths = pathsFromUrl.length > 0 ? pathsFromUrl.map((p) => normalizeUrlToPath(p)).filter(Boolean) : []
-  const [urlPaths, setUrlPaths] = useState<string[]>(initialPaths)
-  const [pathOperator, setPathOperator] = useState<string>(() =>
-    searchParams.get('sidegroupId') ? 'sidegroup' : searchParams.get('pathOperator') || 'equals',
-  )
-  const isMounted = useRef(true)
-  useEffect(() => {
-    isMounted.current = true
-    return () => {
-      isMounted.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (window.location.pathname !== pathname) return
-    const currentParams = new URLSearchParams(window.location.search)
-    const storedPaths = currentParams.getAll('urlPath')
-    const operator = urlPaths.length > 0 || pathOperator === 'sidegroup' ? pathOperator : null
-    if (
-      storedPaths.length === urlPaths.length &&
-      storedPaths.every((path, index) => path === urlPaths[index]) &&
-      currentParams.get('pathOperator') === operator
-    ) {
-      return
-    }
-    const nextParams = new URLSearchParams(currentParams)
-    nextParams.delete('urlPath')
-    urlPaths.forEach((path) => nextParams.append('urlPath', path))
-    if (operator) {
-      nextParams.set('pathOperator', operator)
-    } else {
-      nextParams.delete('pathOperator')
-    }
-    setSearchParams(nextParams, { replace: true, preventScrollReset: true })
-  }, [urlPaths, pathOperator, searchParams, setSearchParams, pathname])
-
-  const [submittedPathOperator, setSubmittedPathOperator] = useState<string>(
-    () => searchParams.get('pathOperator') || 'equals',
-  )
-  const [sidegroup, setSidegroup] = useState<Sidegroup | null>(null)
+  const fetchController = useRef<AbortController | null>(null)
+  useEffect(() => () => fetchController.current?.abort(), [])
+  const [submittedPathOperator, setSubmittedPathOperator] = useState(pathOperator)
   const [error, setError] = useState<string | null>(null)
   const {
     sidegroups,
     loading: loadingSidegroups,
     error: sidegroupLoadFailed,
   } = useSidegroupsForWebsite(selectedWebsite?.id)
-  const sidegroupResolutionPending = Boolean(
-    sidegroupUrlId &&
-    selectedWebsite?.id &&
-    sidegroupReadyWebsiteId !== selectedWebsite.id &&
-    !sidegroupResolutionFailed,
+  const sidegroup = sidegroups.find((group) => String(group.id) === sidegroupUrlId) ?? null
+  const sidegroupResolutionPending = Boolean(sidegroupUrlId && loadingSidegroups)
+  const sidegroupResolutionFailed = Boolean(
+    sidegroupUrlId && selectedWebsite && !loadingSidegroups && (sidegroupLoadFailed || !sidegroup),
   )
+  const sidegroupError = sidegroupResolutionFailed
+    ? sidegroupLoadFailed
+      ? 'Kunne ikke laste sidegruppen fra lenken. Trafikkdata ble ikke hentet.'
+      : 'Sidegruppen fra lenken finnes ikke for dette nettstedet. Velg en annen sidegruppe.'
+    : null
 
-  useEffect(() => {
-    const websiteId = selectedWebsite?.id
-    if (!websiteId || !sidegroupUrlId || sidegroupReadyWebsiteId === websiteId || loadingSidegroups) return
-    if (sidegroupLoadFailed) {
-      setSidegroupResolutionFailed(true)
-      setError('Kunne ikke laste sidegruppen fra lenken. Trafikkdata ble ikke hentet.')
-      return
-    }
-    const match = sidegroups.find((group) => String(group.id) === sidegroupUrlId)
-    if (!match) {
-      setSidegroupResolutionFailed(true)
-      setError('Sidegruppen fra lenken finnes ikke for dette nettstedet. Velg en annen sidegruppe.')
-      return
-    }
-    setSidegroupResolutionFailed(false)
-    setError(null)
-    setPathOperator('sidegroup')
-    setSubmittedPathOperator('sidegroup')
-    setSidegroup(match)
-    setUrlPaths([])
-    setSidegroupReadyWebsiteId(websiteId)
-  }, [loadingSidegroups, selectedWebsite?.id, sidegroupReadyWebsiteId, sidegroupUrlId, sidegroupLoadFailed, sidegroups])
-
-  const [period, setPeriodState] = useState<string>(() => getStoredPeriod(searchParams.get('period')))
-
-  const setPeriod = (newPeriod: string) => {
-    setPeriodState(newPeriod)
-    savePeriodPreference(newPeriod)
-  }
-
-  const [submittedPeriod, setSubmittedPeriod] = useState<string>(() => getStoredPeriod(searchParams.get('period')))
-
-  // Support custom dates from URL
-  const fromDateFromUrl = searchParams.get('from')
-  const toDateFromUrl = searchParams.get('to')
-  const initialCustomStartDate = fromDateFromUrl ? parseISO(fromDateFromUrl) : undefined
-  const initialCustomEndDate = toDateFromUrl ? parseISO(toDateFromUrl) : undefined
-
-  const [customStartDate, setCustomStartDate] = useState<Date | undefined>(initialCustomStartDate)
-  const [customEndDate, setCustomEndDate] = useState<Date | undefined>(initialCustomEndDate)
-  const [submittedCustomStartDate, setSubmittedCustomStartDate] = useState<Date | undefined>(initialCustomStartDate)
-  const [submittedCustomEndDate, setSubmittedCustomEndDate] = useState<Date | undefined>(initialCustomEndDate)
-  const initialCompareValue = isCompareEnabled(searchParams.get('comparePrevious'))
-  const [comparePreviousPeriod, setComparePreviousPeriod] = useState<boolean>(initialCompareValue)
+  const [submittedPeriod, setSubmittedPeriod] = useState(period)
+  const [submittedCustomStartDate, setSubmittedCustomStartDate] = useState(customStartDate)
+  const [submittedCustomEndDate, setSubmittedCustomEndDate] = useState(customEndDate)
+  const comparePreviousPeriod = isCompareEnabled(comparePrevious)
+  const initialCompareValue = comparePreviousPeriod
   const [submittedComparePreviousPeriod, setSubmittedComparePreviousPeriod] = useState<boolean>(initialCompareValue)
   const [submittedDateRange, setSubmittedDateRange] = useState<DateRange | null>(null)
   const [submittedPreviousDateRange, setSubmittedPreviousDateRange] = useState<DateRange | null>(null)
@@ -168,46 +103,26 @@ export const useTrafficAnalysis = () => {
   const [submittedGranularity, setSubmittedGranularity] = useState<Granularity>('day')
 
   // View options
-  const [metricType, setMetricTypeState] = useState<string>(() => getStoredMetricType(searchParams.get('metricType')))
-  const [submittedMetricType, setSubmittedMetricType] = useState<string>(() =>
-    getStoredMetricType(searchParams.get('metricType')),
-  )
-  const [submittedUrlPaths, setSubmittedUrlPaths] = useState<string[]>(initialPaths)
+  const [submittedMetricType, setSubmittedMetricType] = useState(metricType)
+  const [submittedUrlPaths, setSubmittedUrlPaths] = useState(urlPaths)
   const [submittedSidegroup, setSubmittedSidegroup] = useState<Sidegroup | null>(null)
   const handleWebsiteChange = useCallback(
     (website: Website | null) => {
-      if (!isMounted.current || window.location.pathname !== pathname) return
       if (selectedWebsite?.id && selectedWebsite.id !== website?.id) {
-        setSidegroup(null)
         setSubmittedSidegroup(null)
-        setSidegroupUrlId(null)
-        setSidegroupResolutionFailed(false)
-        setSidegroupReadyWebsiteId(website?.id ?? null)
         setError(null)
-        const url = new URL(window.location.href)
-        url.searchParams.delete('sidegroupId')
-        setSearchParams(url.searchParams, { replace: true, preventScrollReset: true })
       }
       setSelectedWebsite(website)
     },
-    [selectedWebsite?.id, setSearchParams, pathname],
+    [selectedWebsite?.id],
   )
   const handleSidegroupChange = useCallback(
     (nextSidegroup: Sidegroup | null) => {
-      setSidegroup(nextSidegroup)
-      if (nextSidegroup) setPathOperator('sidegroup')
-      setSidegroupUrlId(nextSidegroup ? String(nextSidegroup.id) : null)
-      setSidegroupReadyWebsiteId(nextSidegroup ? (selectedWebsite?.id ?? null) : null)
-      setSidegroupResolutionFailed(false)
+      setSidegroupId(nextSidegroup ? String(nextSidegroup.id) : null)
       setError(null)
     },
-    [selectedWebsite?.id],
+    [setSidegroupId],
   )
-
-  const setMetricType = (newMetricType: string) => {
-    setMetricTypeState(newMetricType)
-    saveMetricTypePreference(newMetricType)
-  }
   const [showAverage, setShowAverage] = useState<boolean>(false)
 
   // Data states
@@ -373,6 +288,10 @@ export const useTrafficAnalysis = () => {
       return
     }
 
+    fetchController.current?.abort()
+    const controller = new AbortController()
+    fetchController.current = controller
+    const { signal } = controller
     setLoading(true)
     setError(null)
     setSeriesData([])
@@ -433,8 +352,8 @@ export const useTrafficAnalysis = () => {
         sidegroup,
       )
 
-      const seriesResult = await fetchTrafficSeries(seriesUrl)
-      if (!isMounted.current || window.location.pathname !== pathname) return
+      const seriesResult = await fetchTrafficSeries(seriesUrl, signal)
+      if (signal.aborted) return
 
       if (seriesResult.data) {
         console.log('[TrafficAnalysis] Received series data:', seriesResult.data.length, 'records')
@@ -460,49 +379,22 @@ export const useTrafficAnalysis = () => {
           previousCountByParams,
           sidegroup,
         )
-        const previousSeriesResult = await fetchPreviousTrafficSeries(previousSeriesUrl)
-        if (!isMounted.current || window.location.pathname !== pathname) return
+        const previousSeriesResult = await fetchPreviousTrafficSeries(previousSeriesUrl, signal)
+        if (signal.aborted) return
         setPreviousSeriesData(previousSeriesResult.data || [])
         setPreviousSeriesTotalCount(
           typeof previousSeriesResult.totalCount === 'number' ? previousSeriesResult.totalCount : undefined,
         )
       }
 
-      // Update URL with configuration for sharing
-      const newParams = new URLSearchParams(window.location.search)
-      newParams.set('period', period)
-      newParams.set('metricType', metricType)
-      if (comparePreviousPeriod) {
-        newParams.set('comparePrevious', '1')
-      } else {
-        newParams.delete('comparePrevious')
-      }
-      if (sidegroup) {
-        newParams.set('sidegroupId', String(sidegroup.id))
-        newParams.set('pathOperator', 'sidegroup')
-        setSidegroupUrlId(String(sidegroup.id))
-      } else {
-        newParams.delete('sidegroupId')
-        setSidegroupUrlId(null)
-      }
-      setSidegroupReadyWebsiteId(selectedWebsite.id)
-
-      if (period === 'custom' && customStartDate && customEndDate) {
-        newParams.set('from', format(customStartDate, 'yyyy-MM-dd'))
-        newParams.set('to', format(customEndDate, 'yyyy-MM-dd'))
-      } else {
-        newParams.delete('from')
-        newParams.delete('to')
-      }
-
-      setSearchParams(newParams, { replace: true, preventScrollReset: true })
       setLastAppliedFilterKey(appliedFilterKey)
     } catch (err) {
+      if (signal.aborted) return
       console.error('Error fetching traffic data:', err)
       const message = err instanceof Error ? err.message : 'Det oppstod en feil ved henting av data.'
-      if (isMounted.current) setError(message)
+      setError(message)
     } finally {
-      if (isMounted.current) setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [
     selectedWebsite,
@@ -519,8 +411,6 @@ export const useTrafficAnalysis = () => {
     period,
     buildFilterKey,
     getCountByQueryParams,
-    setSearchParams,
-    pathname,
   ])
 
   useEffect(() => {
@@ -1101,13 +991,6 @@ export const useTrafficAnalysis = () => {
     if (effectivePeriod === 'custom' && effectiveCustomStartDate && effectiveCustomEndDate) {
       params.set('from', format(effectiveCustomStartDate, 'yyyy-MM-dd'))
       params.set('to', format(effectiveCustomEndDate, 'yyyy-MM-dd'))
-    } else {
-      const from = searchParams.get('from')
-      const to = searchParams.get('to')
-      if (effectivePeriod === 'custom' && from && to) {
-        params.set('from', from)
-        params.set('to', to)
-      }
     }
 
     void navigate(`/brukerreiser?${params.toString()}`)
@@ -1175,7 +1058,7 @@ export const useTrafficAnalysis = () => {
 
     // Loading / Error
     loading,
-    error,
+    error: sidegroupError ?? error,
     hasAttemptedFetch,
     isLoadingPageMetrics,
     hasFetchedPageMetrics,

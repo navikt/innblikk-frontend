@@ -133,6 +133,9 @@ const WebsitePicker = ({
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
+          if (prev.has('websiteId') && prev.get('websiteId') !== website?.id) {
+            next.delete('sidegroupId')
+          }
           if (website && website.id) {
             next.set('websiteId', website.id)
           } else {
