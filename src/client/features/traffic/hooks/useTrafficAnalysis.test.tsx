@@ -1,4 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,6 +55,7 @@ import { useTrafficAnalysis } from './useTrafficAnalysis.ts'
 import { preserveSharedAnalysisParams } from '../../../shared/lib/analysisNavigation.ts'
 import WebsitePicker from '../../analysis/ui/WebsitePicker.tsx'
 import { saveToLocalStorage, SELECTED_WEBSITE_CACHE_KEY } from '../../analysis/storage/websiteCache.ts'
+import { saveMetricTypePreference, savePeriodPreference } from '../../../shared/lib/utils'
 
 const website = { id: 'site-1', name: 'Nav', domain: 'nav.no', teamId: 'team-1', createdAt: '2023-01-01T00:00:00Z' }
 const sidegroup = { id: '42', name: 'Jobber', websiteId: 'site-1', include: ['/jobs'] }
@@ -114,9 +116,25 @@ describe('useTrafficAnalysis', () => {
     window.history.replaceState({}, '', '/trafikkanalyse')
   })
 
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   describe('URL filters and navigation', () => {
+    it('includes effective preferences in the share link without changing the current URL', async () => {
+      savePeriodPreference('last_28_days')
+      saveMetricTypePreference('pageviews')
+      userEvent.setup()
+      const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+      window.history.replaceState({}, '', '/trafikkanalyse?websiteId=site-1&urlPath=%2Fjobs')
+      const currentUrl = window.location.href
+      const { result } = renderHook(() => useTrafficAnalysis(), { wrapper })
+      await act(async () => result.current.copyShareLink())
+      expect(writeText).toHaveBeenCalledWith(`${currentUrl}&period=last_28_days&metricType=pageviews`)
+      expect(window.location.href).toBe(currentUrl)
+    })
+
     it('keeps the URL path when restoring a saved website', async () => {
       saveToLocalStorage(SELECTED_WEBSITE_CACHE_KEY, website)
       mockWebsiteList()

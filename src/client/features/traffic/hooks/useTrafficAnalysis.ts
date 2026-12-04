@@ -777,7 +777,10 @@ export const useTrafficAnalysis = () => {
 
   const copyShareLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href)
+      const shareUrl = new URL(window.location.href)
+      shareUrl.searchParams.set('period', period)
+      shareUrl.searchParams.set('metricType', metricType)
+      await navigator.clipboard.writeText(shareUrl.toString())
       const properties: KopierLenkeProperties = { seksjon: 'trafikk' }
       trackEvent(Events.KOPIER_LENKE, properties)
       setCopySuccess(true)
