@@ -1,8 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchPageMetrics } from './trafficApi'
+import { fetchPageMetrics, fetchPreviousTrafficSeries, fetchTrafficSeries } from './trafficApi'
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('traffic series cancellation', () => {
+  it.each([fetchTrafficSeries, fetchPreviousTrafficSeries])('passes the abort signal to fetch', async (fetchSeries) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ data: [] })))
+    const controller = new AbortController()
+    await fetchSeries('/test-series', controller.signal)
+    expect(fetchSpy).toHaveBeenCalledWith('/test-series', { signal: controller.signal })
+  })
 })
 
 describe('fetchPageMetrics', () => {
