@@ -51,11 +51,39 @@ function renderNavigationProbe() {
 describe('UrlPathFilter autocomplete', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    findMatchingWebsite.mockResolvedValue(null)
     columnValuesSuggestions.clearColumnValuesCache()
     vi.mocked(fetchColumnValues).mockResolvedValue({ values: ['/', '/arbeid', '/helse'], scannedDays: 30 })
   })
 
   afterEach(() => vi.useRealTimers())
+
+  it('preserves versioned path segments when pasting a full URL', async () => {
+    const user = userEvent.setup()
+    renderNavigationProbe()
+    await user.click(screen.getByRole('combobox', { name: 'URL' }))
+    await user.paste('https://www.nav.no/v1.0/help')
+    expect(await screen.findByRole('button', { name: '/v1.0/help slett' })).toBeVisible()
+  })
+
+  it('ignores a pending pasted URL when navigating away', async () => {
+    let resolveMatch!: (value: null) => void
+    const pending = new Promise<null>((resolve) => {
+      resolveMatch = resolve
+    })
+    findMatchingWebsite.mockReturnValueOnce(pending)
+    const user = userEvent.setup()
+    renderNavigationProbe()
+    await user.click(screen.getByRole('combobox', { name: 'URL' }))
+    await user.paste('https://www.nav.no/new-path')
+    expect(findMatchingWebsite).toHaveBeenCalledWith('https://www.nav.no/new-path')
+    await user.click(screen.getByRole('link', { name: 'Klikkoversikt' }))
+    await act(async () => {
+      resolveMatch(null)
+      await pending
+    })
+    expect(screen.getByRole('heading', { name: 'Klikkoversikt' })).toBeVisible()
+  })
 
   it('does not navigate back when leaving an unconfirmed path in the input', async () => {
     const user = userEvent.setup()

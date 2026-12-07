@@ -7,6 +7,18 @@ import { useAnalysisFilters } from './useAnalysisFilters'
 describe('useAnalysisFilters', () => {
   beforeEach(() => localStorage.clear())
 
+  it('preserves absolute paths with dots and normalizes full URLs', () => {
+    const params = new URLSearchParams()
+    params.append('urlPath', '/v1.0/help')
+    params.append('urlPath', '/files/report.pdf')
+    params.append('urlPath', 'https://www.nav.no/v2.0/help')
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[`/trafikkanalyse?${params}`]}>{children}</MemoryRouter>
+    )
+    const { result } = renderHook(useAnalysisFilters, { wrapper })
+    expect(result.current.urlPaths).toEqual(['/v1.0/help', '/files/report.pdf', '/v2.0/help'])
+  })
+
   it('preserves grouped filter updates and unrelated parameters without waiting for a request', () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <MemoryRouter initialEntries={['/trafikkanalyse?websiteId=site-1']}>{children}</MemoryRouter>

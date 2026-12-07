@@ -17,7 +17,14 @@ export function useAnalysisFilters() {
   }, [searchParams])
   const [defaultPeriod] = useState(() => getStoredPeriod(null))
   const [defaultMetricType] = useState(() => getStoredMetricType(null))
-  const urlPaths = useMemo(() => searchParams.getAll('urlPath').map(normalizeUrlToPath).filter(Boolean), [searchParams])
+  const urlPaths = useMemo(
+    () =>
+      searchParams
+        .getAll('urlPath')
+        .map((path) => (path.startsWith('/') ? path : normalizeUrlToPath(path)))
+        .filter(Boolean),
+    [searchParams],
+  )
   const pathOperator = searchParams.has('sidegroupId') ? 'sidegroup' : searchParams.get('pathOperator') || 'equals'
   const period = searchParams.get('period') || defaultPeriod
   const metricType = searchParams.get('metricType') || defaultMetricType

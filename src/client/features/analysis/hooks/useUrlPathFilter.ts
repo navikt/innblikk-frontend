@@ -30,7 +30,14 @@ export const useUrlPathFilter = (
 
   const isSelectingRef = useRef(false)
   const pendingBlur = useRef<AbortController | null>(null)
-  useEffect(() => () => pendingBlur.current?.abort(), [])
+  const pendingPaste = useRef<AbortController | null>(null)
+  useEffect(
+    () => () => {
+      pendingBlur.current?.abort()
+      pendingPaste.current?.abort()
+    },
+    [],
+  )
 
   const [searchParams] = useSearchParams()
   const { findMatchingWebsite, normalizeDomain: normalizeDomainHelper } = useWebsiteMatching()
@@ -79,12 +86,16 @@ export const useUrlPathFilter = (
 
   const handlePaste = useCallback(
     async (e: React.ClipboardEvent) => {
+      pendingPaste.current?.abort()
       const pastedText = e.clipboardData.getData('text')
 
       if (!hasMultipleValues(pastedText) && pastedText.match(/^https?:\/\//)) {
         e.preventDefault()
 
+        const controller = new AbortController()
+        pendingPaste.current = controller
         const match = await findMatchingWebsite(pastedText)
+        if (controller.signal.aborted) return
         const currentDomain = selectedWebsiteDomain ? normalizeDomain(selectedWebsiteDomain) : null
 
         if (match && currentDomain) {
