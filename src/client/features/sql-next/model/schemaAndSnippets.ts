@@ -1,12 +1,13 @@
 import type { BigQueryTableDoc, SqlBuildingBlock } from './types'
+import { getUmamiDataset, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 
 export const getFullTableName = (projectId: string, datasetTable: string) => `\`${projectId}.${datasetTable}\``
 
 export const getInitialSqlQuery = (projectId: string) =>
-  `SELECT\nFROM\n  ${getFullTableName(projectId, 'umami_views.event')}\nWHERE\n  website_id = '{{website_id}}'\n  [[AND {{created_at}}]]`
+  `SELECT\nFROM\n  ${getFullTableName(projectId, `${getUmamiViewsDataset()}.event`)}\nWHERE\n  website_id = '{{website_id}}'\n  [[AND {{created_at}}]]`
 
 const getUnformattedInitialSqlQuery = (projectId: string) =>
-  `SELECT\nFROM ${getFullTableName(projectId, 'umami_views.event')}\nWHERE website_id = '{{website_id}}'\n  [[AND {{created_at}}]]`
+  `SELECT\nFROM ${getFullTableName(projectId, `${getUmamiViewsDataset()}.event`)}\nWHERE website_id = '{{website_id}}'\n  [[AND {{created_at}}]]`
 
 export const isInitialSqlQuery = (query: string, projectId: string) =>
   query === getInitialSqlQuery(projectId) ||
@@ -19,8 +20,8 @@ export const getBigQueryTables = (projectId: string): BigQueryTableDoc[] => [
   {
     id: 'event',
     title: 'Hendelser',
-    shortName: 'umami_views.event',
-    datasetTable: 'umami_views.event',
+    shortName: `${getUmamiViewsDataset()}.event`,
+    datasetTable: `${getUmamiViewsDataset()}.event`,
     summary: 'Sidevisninger, klikk og andre hendelser. Én rad per hendelse.',
     columns: [
       { name: 'url_path', label: 'Sidesti (f.eks. /minside)' },
@@ -54,11 +55,11 @@ export const getBigQueryTables = (projectId: string): BigQueryTableDoc[] => [
   {
     id: 'session',
     title: 'Brukerdetaljer',
-    shortName: 'umami_views.session',
-    datasetTable: 'umami_views.session',
+    shortName: `${getUmamiViewsDataset()}.session`,
+    datasetTable: `${getUmamiViewsDataset()}.session`,
     summary: 'Mobil eller PC, nettleser, språk og operativsystem.',
     relationLabel: 'session_id',
-    joinSnippet: `LEFT JOIN \`${projectId}.umami_views.session\` ON \`${projectId}.umami_views.event\`.session_id = \`${projectId}.umami_views.session\`.session_id`,
+    joinSnippet: `LEFT JOIN \`${projectId}.${getUmamiViewsDataset()}.session\` ON \`${projectId}.${getUmamiViewsDataset()}.event\`.session_id = \`${projectId}.${getUmamiViewsDataset()}.session\`.session_id`,
     columns: [
       { name: 'device', label: 'Enhet (desktop, mobile, tablet)' },
       { name: 'browser', label: 'Nettleser (chrome, safari, ...)' },
@@ -81,11 +82,11 @@ export const getBigQueryTables = (projectId: string): BigQueryTableDoc[] => [
   {
     id: 'event_data',
     title: 'Detaljer på hendelser',
-    shortName: 'umami_views.event_data',
-    datasetTable: 'umami_views.event_data',
+    shortName: `${getUmamiViewsDataset()}.event_data`,
+    datasetTable: `${getUmamiViewsDataset()}.event_data`,
     summary: 'Ekstra informasjon lagret på en hendelse (f.eks. tekst på en knapp eller valg i et skjema).',
     relationLabel: 'event_id → website_event_id',
-    joinSnippet: `JOIN \`${projectId}.umami_views.event_data\` ON \`${projectId}.umami_views.event_data\`.website_event_id = \`${projectId}.umami_views.event\`.event_id\nCROSS JOIN UNNEST(\`${projectId}.umami_views.event_data\`.event_parameters) AS ep`,
+    joinSnippet: `JOIN \`${projectId}.${getUmamiViewsDataset()}.event_data\` ON \`${projectId}.${getUmamiViewsDataset()}.event_data\`.website_event_id = \`${projectId}.${getUmamiViewsDataset()}.event\`.event_id\nCROSS JOIN UNNEST(\`${projectId}.${getUmamiViewsDataset()}.event_data\`.event_parameters) AS ep`,
     columns: [
       { name: 'website_event_id', label: 'Kobles mot event.event_id' },
       { name: 'website_id', label: 'Nettside-ID' },
@@ -101,11 +102,11 @@ export const getBigQueryTables = (projectId: string): BigQueryTableDoc[] => [
   {
     id: 'website',
     title: 'Nettsider',
-    shortName: 'umami.public_website',
-    datasetTable: 'umami.public_website',
+    shortName: `${getUmamiDataset()}.public_website`,
+    datasetTable: `${getUmamiDataset()}.public_website`,
     summary: 'Navn og domene for alle nettsider og apper i Innblikk.',
     relationLabel: 'website_id',
-    joinSnippet: `LEFT JOIN \`${projectId}.umami.public_website\` ON \`${projectId}.umami_views.event\`.website_id = \`${projectId}.umami.public_website\`.website_id`,
+    joinSnippet: `LEFT JOIN \`${projectId}.${getUmamiDataset()}.public_website\` ON \`${projectId}.${getUmamiViewsDataset()}.event\`.website_id = \`${projectId}.${getUmamiDataset()}.public_website\`.website_id`,
     columns: [
       { name: 'website_id', label: 'Kobles mot event.website_id' },
       { name: 'name', label: 'Navn på nettsiden' },
@@ -123,10 +124,10 @@ export const getBigQueryTables = (projectId: string): BigQueryTableDoc[] => [
 ]
 
 export const getSqlBuildingBlocks = (projectId: string, _selectedWebsiteId?: string): SqlBuildingBlock[] => {
-  const eventTable = `\`${projectId}.umami_views.event\``
-  const sessionTable = `\`${projectId}.umami_views.session\``
-  const eventDataTable = `\`${projectId}.umami_views.event_data\``
-  const websiteTable = `\`${projectId}.umami.public_website\``
+  const eventTable = `\`${projectId}.${getUmamiViewsDataset()}.event\``
+  const sessionTable = `\`${projectId}.${getUmamiViewsDataset()}.session\``
+  const eventDataTable = `\`${projectId}.${getUmamiViewsDataset()}.event_data\``
+  const websiteTable = `\`${projectId}.${getUmamiDataset()}.public_website\``
 
   return [
     // 1. SQL-kommandoer (Keywords)

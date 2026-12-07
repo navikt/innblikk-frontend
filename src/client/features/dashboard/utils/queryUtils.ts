@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { getDateRangeFromPeriod } from '../../../shared/lib/utils.ts'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 import { buildSidegroupSqlCondition } from '../../../shared/lib/sidegroupSql.ts'
 import type { Sidegroup } from '../../sidegroups/model/types.ts'
 import { applyWebsiteDomain, applyWebsiteIdOnly, replaceDateFilterPlaceholders } from '../../sql/utils/sqlProcessing'
@@ -29,6 +29,40 @@ const replaceMetricAlias = (sql: string, targetAlias: string): string => {
   return sql
     .replace(/`Unike_besokende`/gi, quotedTargetAlias)
     .replace(/\bUnike_besokende\b/gi, targetAlias.includes(' ') ? quotedTargetAlias : targetAlias)
+}
+
+const removeEmptyUrlAssignments = (sql: string): string => {
+  const tokens = [
+    ...sql.matchAll(
+      /--[^\r\n]*|#[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|\\[\s\S]|[^'\\])*'|"(?:""|\\[\s\S]|[^"\\])*"|`(?:\\[\s\S]|[^`\\])*`|\[\[[\s\S]*?\]\](?:\s*'(?:''|\\[\s\S]|[^'\\])*')?|\{\{[^}]+\}\}|[a-z_][\w$]*|[^\s]/gi,
+    ),
+  ]
+  const identifier = /^(?:`[^`]+`|[a-z_][\w$]*)$/i
+  const reserved = /^(?:WHERE|AND|OR|NOT|ON|HAVING|WHEN|THEN|ELSE|SELECT|FROM|BY|IN|AS|QUALIFY)$/i
+  const urlPlaceholder =
+    /^(?:['"]?\{\{\s*url_(?:sti|path)\s*\}\}['"]?|\[\[\s*\{\{\s*url_(?:sti|path)\s*\}\}\s*--\s*\]\](?:\s*'(?:''|\\[\s\S]|[^'\\])*')?)$/i
+  let result = sql
+  for (let index = tokens.length - 2; index > 0; index -= 1) {
+    if (tokens[index][0] !== '=' || !urlPlaceholder.test(tokens[index + 1][0])) continue
+    let start = index - 1
+    if (tokens[start][0] === ')') {
+      let depth = 1
+      while (start > 0 && depth > 0) {
+        start -= 1
+        if (tokens[start][0] === ')') depth += 1
+        if (tokens[start][0] === '(') depth -= 1
+      }
+      if (depth !== 0) continue
+      const functionName = tokens[start - 1]?.[0]
+      if (functionName && identifier.test(functionName) && !reserved.test(functionName)) start -= 1
+    } else if (!identifier.test(tokens[start][0]) || reserved.test(tokens[start][0])) {
+      continue
+    }
+    while (start > 1 && tokens[start - 1][0] === '.' && identifier.test(tokens[start - 2][0])) start -= 2
+    const end = tokens[index + 1].index + tokens[index + 1][0].length
+    result = `${result.slice(0, tokens[start].index)}1=1${result.slice(end)}`
+  }
+  return result
 }
 
 export const processDashboardSql = (sql: string, websiteId: string, filters: FilterState): string => {
@@ -119,13 +153,14 @@ export const processDashboardSql = (sql: string, websiteId: string, filters: Fil
     const placeholderLinePattern = /^\s*AND\s+[^\n]*url_path[^\n]*\{\{\s*url_(?:sti|path)\s*\}\}[^\n]*$/gim
     const optionalPlaceholderLinePattern =
       /^\s*AND\s+[^\n]*url_path[^\n]*\[\[\s*\{\{url_(?:sti|path)\}\}\s*--\s*\]\][^\n]*$/gim
-    const directAssignmentRegex = /(\S+)\s*=\s*(?:['"])?\s*\{\{\s*url_(?:sti|path)\s*\}\}\s*(?:['"])?/gi
     processedSql = processedSql.replace(optionalClausePattern, '')
     processedSql = processedSql.replace(directClausePattern, '')
     processedSql = processedSql.replace(placeholderLinePattern, '')
     processedSql = processedSql.replace(optionalPlaceholderLinePattern, '')
+    processedSql = processedSql.replace(/\bWHERE\s+\[\[\s*AND\s*\{\{\s*url_(?:sti|path)\s*\}\}\s*\]\]/gi, 'WHERE 1=1')
+    processedSql = processedSql.replace(/\[\[\s*AND\s*\{\{\s*url_(?:sti|path)\s*\}\}\s*\]\]/gi, '')
     // Fallback if placeholder assignment is inline (not line-based)
-    processedSql = processedSql.replace(directAssignmentRegex, '1=1')
+    processedSql = removeEmptyUrlAssignments(processedSql)
     processedSql = processedSql.replace(/\[\[\s*\{\{url_(?:sti|path)\}\}\s*--\s*\]\]/gi, '')
     // Do not force '/' when URL is blank; keep whole-site behavior.
     processedSql = processedSql.replace(directUrlVarPattern, '')
@@ -167,7 +202,7 @@ export const processDashboardSql = (sql: string, websiteId: string, filters: Fil
   const eventTableAlias = aliasCandidate && !SQL_KEYWORDS.has(aliasCandidate.toUpperCase()) ? aliasCandidate : undefined
   const eventDateColumn = eventTableAlias
     ? `${eventTableAlias}.created_at`
-    : `\`${projectId}.umami_views.event\`.created_at`
+    : `\`${projectId}.${getUmamiViewsDataset()}.event\`.created_at`
   processedSql = replaceDateFilterPlaceholders(processedSql, fromSql, toSql, eventDateColumn)
 
   // 4. Handle metric type substitutions
@@ -178,7 +213,7 @@ export const processDashboardSql = (sql: string, websiteId: string, filters: Fil
     )
     processedSql = replaceMetricAlias(processedSql, 'Sidevisninger')
   } else if (filters.metricType === 'proportion') {
-    const totalSiteVisitorsSubquery = `(SELECT COUNT(DISTINCT session_id) FROM \`${projectId}.umami_views.event\` WHERE website_id = '${websiteId}' AND event_type = 1 AND created_at BETWEEN ${fromSql} AND ${toSql})`
+    const totalSiteVisitorsSubquery = `(SELECT COUNT(DISTINCT session_id) FROM \`${projectId}.${getUmamiViewsDataset()}.event\` WHERE website_id = '${websiteId}' AND event_type = 1 AND created_at BETWEEN ${fromSql} AND ${toSql})`
     processedSql = processedSql.replace(
       /COUNT\s*\(\s*DISTINCT\s+(?:([a-zA-Z_.]+)\.)?session_id\s*\)\s+as\s+Unike_besokende/gi,
       (_match, tablePrefix) => {

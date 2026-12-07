@@ -1,4 +1,5 @@
 import { logger } from '../logger.js'
+import { UMAMI_VIEWS_DATASET } from '../bigquery/datasets.js'
 
 /**
  * Generated-data Gemini/Copilot client — used ONLY when no real GCP credentials are available
@@ -47,7 +48,7 @@ export function createGeneratedGenAIClient({ projectId }) {
 
             const sql = [
               `SELECT COUNT(DISTINCT s.distinct_id) AS unike_besokende`,
-              `FROM \`${projectId}.umami_views.session\` AS s`,
+              `FROM \`${projectId}.${UMAMI_VIEWS_DATASET}.session\` AS s`,
               `WHERE s.website_id = 'generated-website-01'`,
               `  AND s.created_at >= TIMESTAMP('${formatOslo(start)}', 'Europe/Oslo')`,
               `  AND s.created_at <  TIMESTAMP('${formatOslo(now)}', 'Europe/Oslo')`,

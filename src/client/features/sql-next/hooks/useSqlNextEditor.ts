@@ -1,4 +1,3 @@
-import { useReplaceSearchParams } from '../../../shared/hooks/useReplaceSearchParams.ts'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as sqlFormatter from 'sql-formatter'
@@ -10,7 +9,7 @@ import {
   extractWebsiteId,
   sanitizePlaceholders,
   restorePlaceholders,
-  updateUrlParams as updateSqlUrlParams,
+  updateUrlParams,
 } from '../../sql/utils/sqlProcessing'
 import { prepareLineChartData, prepareBarChartData, preparePieChartData } from '../../sql/utils/chartHelpers'
 import { fetchWebsites, estimateQueryCost, executeQueryApi } from '../../sql/api/sqlApi'
@@ -19,7 +18,7 @@ import { getInitialSqlQuery, isInitialSqlQuery } from '../model/schemaAndSnippet
 import { getSqlCode } from '../model/sqlCode'
 import { getFromLocalStorage, saveToLocalStorage, SELECTED_WEBSITE_CACHE_KEY } from '../../../shared/lib/localStorage'
 import { DEFAULT_WEBSITE_ID, normalizeDomain } from '../../../shared/lib/domain'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig'
+import { getGcpProjectId, rawUmamiTableRegExp, rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 import {
   getCustomSqlFilterInputMessage,
   getCustomSqlFilters,
@@ -89,11 +88,6 @@ const getInitialQuery = (): string => {
 }
 
 export const useSqlNextEditor = () => {
-  const replaceSearchParams = useReplaceSearchParams()
-  const updateUrlParams = useCallback(
-    (updates: Record<string, string | null>) => updateSqlUrlParams(updates, replaceSearchParams),
-    [replaceSearchParams],
-  )
   const [searchParams, setSearchParams] = useSearchParams()
 
   const urlPathFromUrl = searchParams.get('urlPath')
@@ -239,8 +233,8 @@ export const useSqlNextEditor = () => {
     const matches = [...withoutSqlComments(query).matchAll(allVariablesRegex)]
     const detectedVars = getCustomSqlVariableNames(query, knownVariables)
 
-    const hasOldEventTable = /umami\.public_website_event/.test(query)
-    const hasOldSessionTable = /umami\.public_session/.test(query)
+    const hasOldEventTable = rawUmamiTableRegExp('public_website_event').test(query)
+    const hasOldSessionTable = rawUmamiTableRegExp('public_session').test(query)
 
     return {
       hasMetabaseDateFilter: metabaseDate,
@@ -578,9 +572,7 @@ export const useSqlNextEditor = () => {
   }
 
   const handleUpgradeTables = () => {
-    const newQuery = query
-      .replace(/umami\.public_website_event/gi, 'umami_views.event')
-      .replace(/umami\.public_session/gi, 'umami_views.session')
+    const newQuery = rewriteRawUmamiTablesToViews(query)
     setQuery(newQuery)
   }
 

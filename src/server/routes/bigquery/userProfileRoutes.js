@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging } from '../../bigquery/audit.js'
 import { logger } from '../../logger.js'
 import {
@@ -112,7 +113,7 @@ export function createUserProfileRoutes({ bigquery, GCP_PROJECT_ID }) {
         urlFilterCTE = `
             matching_sessions AS (
                 SELECT DISTINCT session_id
-                FROM \`${GCP_PROJECT_ID}.umami.public_website_event\`
+                FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website_event\`
                 WHERE website_id = @websiteId
                 AND created_at BETWEEN @startDate AND @endDate
                 AND ${condition}
@@ -139,7 +140,7 @@ export function createUserProfileRoutes({ bigquery, GCP_PROJECT_ID }) {
                   ARRAY_AGG(DISTINCT session.session_id) as session_ids,
                   ARRAY_AGG(session.session_id ORDER BY session.created_at DESC LIMIT 1)[OFFSET(0)] as primary_session_id,
                   COUNT(*) as event_count
-              FROM \`${GCP_PROJECT_ID}.umami_views.session\` as session
+              FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` as session
               ${urlFilterJoin}
               WHERE session.website_id = @websiteId
               AND session.created_at BETWEEN @startDate AND @endDate
@@ -171,7 +172,7 @@ export function createUserProfileRoutes({ bigquery, GCP_PROJECT_ID }) {
           WITH ${urlFilterCTE}
           filtered_sessions AS (
               SELECT DISTINCT ${userKeyExpression} as user_id
-              FROM \`${GCP_PROJECT_ID}.umami_views.session\` as session
+              FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` as session
               ${urlFilterJoin}
               WHERE session.website_id = @websiteId
               AND session.created_at BETWEEN @startDate AND @endDate
@@ -249,7 +250,7 @@ export function createUserProfileRoutes({ bigquery, GCP_PROJECT_ID }) {
               event_name,
               url_path,
               page_title
-          FROM \`${GCP_PROJECT_ID}.umami_views.event\`
+          FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\`
           WHERE website_id = @websiteId
           AND session_id = @sessionId
           AND created_at BETWEEN @startDate AND @endDate

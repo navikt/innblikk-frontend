@@ -1,6 +1,5 @@
-import { useMemo, useRef, useState, useCallback } from 'react'
+import { useMemo, useRef, useState, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useReplaceSearchParams } from '../../../shared/hooks/useReplaceSearchParams'
 import { normalizeUrlToPath } from '../../../shared/lib/utils.ts'
 import { useWebsiteMatching } from '../../../shared/hooks/useWebsiteMatching.ts'
 import type { PendingSwitchData } from '../model/types.ts'
@@ -30,9 +29,10 @@ export const useUrlPathFilter = (
   const [pendingMissingSlash, setPendingMissingSlash] = useState<string | null>(null)
 
   const isSelectingRef = useRef(false)
+  const pendingBlur = useRef<AbortController | null>(null)
+  useEffect(() => () => pendingBlur.current?.abort(), [])
 
   const [searchParams] = useSearchParams()
-  const replaceSearchParams = useReplaceSearchParams()
   const { findMatchingWebsite, normalizeDomain: normalizeDomainHelper } = useWebsiteMatching()
 
   const normalizeDomain = useCallback(
@@ -72,11 +72,9 @@ export const useUrlPathFilter = (
       } else {
         newParams.delete('urlPath')
       }
-      newParams.delete('sidegroupId')
-      onUrlPathsChange(path && path !== '/' ? [path] : [])
-      replaceSearchParams(newParams)
+      window.location.search = newParams.toString()
     },
-    [searchParams, replaceSearchParams, onUrlPathsChange],
+    [searchParams],
   )
 
   const handlePaste = useCallback(
@@ -224,11 +222,15 @@ export const useUrlPathFilter = (
   )
 
   const handleBlur = useCallback(() => {
-    setTimeout(async () => {
+    pendingBlur.current?.abort()
+    const controller = new AbortController()
+    pendingBlur.current = controller
+    const timer = setTimeout(async () => {
       const trimmedValue = comboInputValue.trim()
       if (trimmedValue && !isSelectingRef.current) {
         if (trimmedValue.match(/^https?:\/\//)) {
           const match = await findMatchingWebsite(trimmedValue)
+          if (controller.signal.aborted) return
           const currentDomain = selectedWebsiteDomain ? normalizeDomain(selectedWebsiteDomain) : null
           if (match && currentDomain) {
             const matchDomain = normalizeDomain(match.website.domain)
@@ -256,6 +258,7 @@ export const useUrlPathFilter = (
         setComboInputValue('')
       }
     }, 150)
+    controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
   }, [comboInputValue, findMatchingWebsite, selectedWebsiteDomain, normalizeDomain, addPathSelection])
 
   // Modal actions

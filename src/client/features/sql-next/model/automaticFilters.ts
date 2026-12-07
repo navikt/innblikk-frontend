@@ -4,6 +4,7 @@ import {
   restorePlaceholders,
   type applyUrlFiltersToSql,
 } from '../../sql/utils/sqlProcessing'
+import { escapeRegExp, getUmamiViewsDataset, umamiFilterableTablesPattern } from '../../../shared/lib/runtimeConfig'
 
 type FilterContext = Parameters<typeof applyUrlFiltersToSql>[1]
 type SqlNode = Record<string, unknown>
@@ -92,7 +93,11 @@ export const applyAutomaticFilters = async (
   onFilterUsage?: (usage: AutomaticFilterUsage) => void,
   mode: 'execution' | 'template' = 'execution',
 ): Promise<string> => {
-  if (!/\b(?:umami_views\.(?:event|session|event_data)|umami\.public_website)\b/i.test(sql)) return sql
+  if (!new RegExp(`\\b${umamiFilterableTablesPattern()}\\b`, 'i').test(sql)) return sql
+  const views = escapeRegExp(getUmamiViewsDataset())
+  const eventTable = new RegExp(`(?:^|\\.)${views}\\.event$`, 'i')
+  const sessionOrEventDataTable = new RegExp(`(?:^|\\.)${views}\\.(?:session|event_data)$`, 'i')
+  const filterableTable = new RegExp(`(?:^|\\.)${umamiFilterableTablesPattern()}$`, 'i')
   const { Parser } = await import('node-sql-parser/build/bigquery')
   const parser = new Parser()
   const { sanitized, placeholders } =
@@ -111,14 +116,11 @@ export const applyAutomaticFilters = async (
     if (select.type !== 'select' || !Array.isArray(select.from)) return
     const sources = select.from.filter(isNode)
     const periodSource =
-      sources.find((source) => typeof source.table === 'string' && /(?:^|\.)umami_views\.event$/i.test(source.table)) ??
-      sources.find(
-        (source) =>
-          typeof source.table === 'string' && /(?:^|\.)umami_views\.(?:session|event_data)$/i.test(source.table),
-      )
+      sources.find((source) => typeof source.table === 'string' && eventTable.test(source.table)) ??
+      sources.find((source) => typeof source.table === 'string' && sessionOrEventDataTable.test(source.table))
     for (const source of sources) {
       if (typeof source.table !== 'string') continue
-      const match = /(?:^|\.)(umami_views\.(event_data|event|session)|umami\.public_website)$/i.exec(source.table)
+      const match = filterableTable.exec(source.table)
       if (!match) continue
       const table = source.table
       const alias = typeof source.as === 'string' ? source.as : table.split('.').pop()!

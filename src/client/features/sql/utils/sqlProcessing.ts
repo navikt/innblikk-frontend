@@ -2,6 +2,7 @@ import { subDays, format } from 'date-fns'
 import { getGcpProjectId } from './formatters'
 import type { Website } from '../model/types'
 import { applyOptionalCustomFilters, replaceCustomSqlVariables } from './customSqlFilters'
+import { getUmamiDataset, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 
 interface SqlFilterContext {
   websiteIdState: string
@@ -222,13 +223,13 @@ export const applyUrlFiltersToSql = (sql: string, ctx: SqlFilterContext): string
     toSql = bounds.toSql
 
     const projectId = getGcpProjectId()
-    let tablePrefix = `\`${projectId}.umami_views.event\``
-    if (processedSql.includes('umami_views.event')) {
-      tablePrefix = `\`${projectId}.umami_views.event\``
-    } else if (processedSql.includes('umami_views.session')) {
-      tablePrefix = `\`${projectId}.umami_views.session\``
+    let tablePrefix = `\`${projectId}.${getUmamiViewsDataset()}.event\``
+    if (processedSql.includes(`${getUmamiViewsDataset()}.event`)) {
+      tablePrefix = `\`${projectId}.${getUmamiViewsDataset()}.event\``
+    } else if (processedSql.includes(`${getUmamiViewsDataset()}.session`)) {
+      tablePrefix = `\`${projectId}.${getUmamiViewsDataset()}.session\``
     } else if (processedSql.includes('public_session') && !processedSql.includes('public_website_event')) {
-      tablePrefix = `\`${projectId}.umami.public_session\``
+      tablePrefix = `\`${projectId}.${getUmamiDataset()}.public_session\``
     }
 
     processedSql = replaceDateFilterPlaceholders(processedSql, fromSql, toSql, `${tablePrefix}.created_at`)
@@ -242,8 +243,8 @@ export const applyUrlFiltersToSql = (sql: string, ctx: SqlFilterContext): string
     !/public_session[^\n]*created_at/gi.test(processedSql)
   ) {
     const projectId = getGcpProjectId()
-    const eventFilter = `\`${projectId}.umami_views.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
-    const sessionPredicate = `\`${projectId}.umami_views.session\`.created_at BETWEEN ${fromSql} AND ${toSql}`
+    const eventFilter = `\`${projectId}.${getUmamiViewsDataset()}.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
+    const sessionPredicate = `\`${projectId}.${getUmamiViewsDataset()}.session\`.created_at BETWEEN ${fromSql} AND ${toSql}`
 
     if (processedSql.includes(eventFilter)) {
       processedSql = processedSql.replace(eventFilter, `${eventFilter} AND ${sessionPredicate}`)
@@ -296,7 +297,7 @@ export const ensureWebsitePlaceholder = (currentQuery: string): string => {
     return currentQuery
   }
 
-  const table = `\`${getGcpProjectId()}.umami_views.event\``
+  const table = `\`${getGcpProjectId()}.${getUmamiViewsDataset()}.event\``
 
   if (/WHERE/i.test(currentQuery)) {
     return currentQuery.replace(/WHERE/i, (match) => `${match} ${table}.website_id = '{{website_id}}' AND`)
@@ -364,10 +365,7 @@ export const restorePlaceholders = (sql: string, placeholders: Map<string, strin
 }
 
 // Helper to update URL params without losing others
-export const updateUrlParams = (
-  updates: Record<string, string | null>,
-  replaceSearchParams: (params: URLSearchParams, hash?: string) => void,
-) => {
+export const updateUrlParams = (updates: Record<string, string | null>) => {
   const params = new URLSearchParams(window.location.search)
   Object.entries(updates).forEach(([key, value]) => {
     if (value === null) {
@@ -376,5 +374,6 @@ export const updateUrlParams = (
       params.set(key, value)
     }
   })
-  replaceSearchParams(params)
+  const newUrl = `${window.location.pathname}?${params.toString()}`
+  window.history.replaceState({}, '', newUrl)
 }

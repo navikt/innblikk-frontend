@@ -9,6 +9,7 @@ import type {
 } from '../model/types'
 import { getDateRangeFromPeriod } from '../../../shared/lib/utils'
 import { serializeStep, splitUrlStepInput } from '../utils/stepUtils'
+import { rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
 export const FUNNEL_REQUEST_TIMEOUT_MS = 120000
 
@@ -52,10 +53,7 @@ const getFetchError = (error: unknown): string => {
     : 'Kunne ikke hente data. Sjekk nettforbindelsen og prøv igjen.'
 }
 
-const normalizeGeneratedSql = (sql: string): string =>
-  sql
-    .replace(/umami\.public_website_event/gi, 'umami_views.event')
-    .replace(/umami\.public_session/gi, 'umami_views.session')
+const normalizeGeneratedSql = (sql: string): string => rewriteRawUmamiTablesToViews(sql)
 
 export interface FetchFunnelParams {
   websiteId: string
@@ -65,7 +63,6 @@ export interface FetchFunnelParams {
   customEndDate?: Date
   onlyDirectEntry: boolean
   signal?: AbortSignal
-  search?: string
 }
 
 export interface FetchFunnelResult {
@@ -142,7 +139,7 @@ export async function fetchFunnelData(params: FetchFunnelParams): Promise<FetchF
     })
 
     // Build share params
-    const newParams = new URLSearchParams(params.search ?? window.location.search)
+    const newParams = new URLSearchParams(window.location.search)
     newParams.set('websiteId', websiteId)
     newParams.set('period', period)
     newParams.set('strict', String(onlyDirectEntry))

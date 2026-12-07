@@ -31,7 +31,7 @@ import { trackEvent } from '../../../shared/lib/trackEvent.ts'
 import AddToDashboardDialog from '../../../shared/ui/AddToDashboardDialog.tsx'
 import TransferToMetabaseDialog from '../../../shared/ui/TransferToMetabaseDialog.tsx'
 import { openSqlEditorWithContext } from '../../../shared/lib/openSqlEditor.ts'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig.ts'
 import {
   getDateRangeFromPeriod,
   getStoredPeriod,
@@ -392,7 +392,7 @@ const buildSql = (
   ${selectColumns.join(',\n  ')}
 FROM source e${groupBy}`
   const sessionJoin = needsSession
-    ? `LEFT JOIN \`${projectId}.umami_views.session\` s
+    ? `LEFT JOIN \`${projectId}.${getUmamiViewsDataset()}.session\` s
     ON e.session_id = s.session_id${
       useDashboardFilters
         ? ''
@@ -406,7 +406,7 @@ FROM source e${groupBy}`
   return `WITH source AS (
   SELECT
     e.*${sessionColumns}
-  FROM \`${projectId}.umami_views.event\` e
+  FROM \`${projectId}.${getUmamiViewsDataset()}.event\` e
   ${sessionJoin}
   WHERE e.website_id = '${escapeSqlString(websiteId)}'${dateFilter}${urlFilter}${columnFilter}
 )

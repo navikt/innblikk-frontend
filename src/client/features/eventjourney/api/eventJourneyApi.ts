@@ -1,4 +1,5 @@
 import type { EventJourneyResponse } from '../model/types'
+import { rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
 export interface FetchEventJourneysParams {
   websiteId: string
@@ -28,10 +29,7 @@ export const fetchEventJourneys = async (params: FetchEventJourneysParams): Prom
   }
 
   const result = (await response.json()) as EventJourneyResponse
-  const normalizeGeneratedSql = (sql: string): string =>
-    sql
-      .replace(/umami\.public_website_event/gi, 'umami_views.event')
-      .replace(/umami\.public_session/gi, 'umami_views.session')
+  const normalizeGeneratedSql = (sql: string): string => rewriteRawUmamiTablesToViews(sql)
 
   return result.generatedSql ? { ...result, generatedSql: normalizeGeneratedSql(result.generatedSql) } : result
 }

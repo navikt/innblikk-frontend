@@ -1,5 +1,6 @@
 import { readFile } from 'fs/promises'
 import { logger } from '../logger.js'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../bigquery/datasets.js'
 
 export function registerFrontend(app, { buildPath, GCP_PROJECT_ID, BACKEND_WS_HOST, DATA_MODE }) {
   // Serve index.html with injected runtime config
@@ -13,6 +14,8 @@ export function registerFrontend(app, { buildPath, GCP_PROJECT_ID, BACKEND_WS_HO
       GCP_PROJECT_ID,
       BACKEND_WS_HOST,
       DATA_MODE,
+      UMAMI_DATASET,
+      UMAMI_VIEWS_DATASET,
     }
 
     // Prevent </script> injection by escaping < in JSON string.

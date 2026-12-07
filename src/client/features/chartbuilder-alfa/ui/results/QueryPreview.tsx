@@ -1,4 +1,3 @@
-import { Link as RouterLink } from 'react-router-dom'
 import PeriodPicker from '../../../analysis/ui/PeriodPicker.tsx'
 import { getChartColumnLabel } from '../../model/columnLabels.ts'
 import type { Filter } from '../../../../shared/types/chart.ts'
@@ -6,7 +5,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { Events } from '@navikt/analytics-types'
 import { trackEvent } from '../../../../shared/lib/trackEvent.ts'
 import { useFeatureFlag } from '../../../../shared/hooks/useFeatureFlag.ts'
-import { getGcpProjectId } from '../../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../../shared/lib/runtimeConfig.ts'
 import {
   Heading,
   Link,
@@ -376,7 +375,7 @@ const QueryPreview = ({
       const osloTz = 'Europe/Oslo'
       const fromSql = `TIMESTAMP('${format(dateRange.from, 'yyyy-MM-dd')}', '${osloTz}')`
       const toSql = `TIMESTAMP('${format(dateRange.to, 'yyyy-MM-dd')}T23:59:59', '${osloTz}')`
-      const concreteClause = `\`${projectId}.umami_views.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
+      const concreteClause = `\`${projectId}.${getUmamiViewsDataset()}.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
       const placeholderPattern = /\[\[\s*AND\s*\{\{created_at\}\}\s*\]\]/gi
 
       if (preserveMetabasePlaceholders) {
@@ -1261,6 +1260,13 @@ const QueryPreview = ({
       : 'Oversikt'
     : ''
 
+  const handleGoToSavedDashboard = () => {
+    if (!savedDashboardUrl) return
+    if (typeof window !== 'undefined') {
+      window.location.href = savedDashboardUrl
+    }
+  }
+
   // Show loading message after 10 seconds
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -1661,7 +1667,7 @@ const QueryPreview = ({
 
               {saveSuccess && savedLocation && (
                 <Alert variant="success" size="small">
-                  <Link as={RouterLink} to={savedDashboardUrl}>
+                  <Link href={savedDashboardUrl}>
                     Grafen er lagt til i "{savedLocation.dashboardName}". Åpne i {savedDashboardLabel}.
                   </Link>
                 </Alert>
@@ -1895,7 +1901,7 @@ const QueryPreview = ({
           {savedLocation && <p>Grafen er lagt til i "{savedLocation.dashboardName}". Hva vil du gjøre nå?</p>}
         </Modal.Body>
         <Modal.Footer>
-          <Button as={RouterLink} to={savedDashboardUrl}>
+          <Button onClick={handleGoToSavedDashboard}>
             Gå til {savedLocation && isCanvasDashboard(savedLocation.dashboardDescription) ? 'canvas' : 'dashboard'}
           </Button>
           <Button variant="secondary" onClick={() => setShowSaveSuccessModal(false)}>

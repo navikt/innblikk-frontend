@@ -1,7 +1,5 @@
-import { useReplaceSearchParams } from '../../../shared/hooks/useReplaceSearchParams'
-import { useCaptureAnalysisLocation, useRestoreAnalysisContext } from '../../analysis/hooks/useRestoreAnalysisContext'
 import { useState, useEffect, useEffectEvent, useCallback, useRef } from 'react'
-import { useSearchParams, useLocation } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { parseISO } from 'date-fns'
 import { Events, type KopierLenkeProperties } from '@navikt/analytics-types'
 import { trackEvent } from '../../../shared/lib/trackEvent'
@@ -10,11 +8,9 @@ import type { Website } from '../../../shared/types/chart'
 import { getDateRangeFromPeriod, getStoredPeriod, savePeriodPreference } from '../../../shared/lib/utils'
 import { fetchFunnelData, fetchTimingData as fetchTimingDataApi, fetchWebsiteEvents } from '../api/funnelApi'
 import { parseStepsFromParams, serializeStep } from '../utils/stepUtils'
+import { rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
-const normalizeGeneratedSql = (sql: string): string =>
-  sql
-    .replace(/umami\.public_website_event/gi, 'umami_views.event')
-    .replace(/umami\.public_session/gi, 'umami_views.session')
+const normalizeGeneratedSql = (sql: string): string => rewriteRawUmamiTablesToViews(sql)
 
 export interface FunnelState {
   // Website
@@ -91,9 +87,6 @@ export interface FunnelState {
 }
 
 export function useFunnel(): FunnelState {
-  const replaceSearchParams = useReplaceSearchParams()
-  const { search: locationSearch } = useLocation()
-  const captureLocation = useCaptureAnalysisLocation()
   const [selectedWebsite, setSelectedWebsite] = useState<Website | null>(null)
   const [searchParams] = useSearchParams()
   const [isStepsOpen, setIsStepsOpen] = useState(true)
@@ -111,14 +104,13 @@ export function useFunnel(): FunnelState {
     savePeriodPreference(newPeriod)
   }
 
-  const fromDateFromUrl = searchParams.get('from') || searchParams.get('startDate')
-  const toDateFromUrl = searchParams.get('to') || searchParams.get('endDate')
+  const fromDateFromUrl = searchParams.get('from')
+  const toDateFromUrl = searchParams.get('to')
   const initialCustomStartDate = fromDateFromUrl ? parseISO(fromDateFromUrl) : undefined
   const initialCustomEndDate = toDateFromUrl ? parseISO(toDateFromUrl) : undefined
 
   const [customStartDate, setCustomStartDate] = useState<Date | undefined>(initialCustomStartDate)
   const [customEndDate, setCustomEndDate] = useState<Date | undefined>(initialCustomEndDate)
-  useRestoreAnalysisContext({ period: setPeriodState, startDate: setCustomStartDate, endDate: setCustomEndDate })
 
   const [onlyDirectEntry, setOnlyDirectEntry] = useState<boolean>(() => {
     const param = searchParams.get('strict')
@@ -134,9 +126,9 @@ export function useFunnel(): FunnelState {
   })
   const setActiveTab = (view: string) => {
     setActiveTabState(view)
-    const params = new URLSearchParams(locationSearch)
+    const params = new URLSearchParams(window.location.search)
     params.set('view', view)
-    replaceSearchParams(params)
+    window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`)
   }
   const [hasAttemptedFetch, setHasAttemptedFetch] = useState<boolean>(false)
 
@@ -181,7 +173,6 @@ export function useFunnel(): FunnelState {
   }, [selectedWebsite])
 
   const fetchData = useCallback(async () => {
-    const isCurrentLocation = captureLocation()
     if (!selectedWebsite || funnelRequest.current) return
     const version = configurationVersion.current
     const controller = new AbortController()
@@ -203,7 +194,6 @@ export function useFunnel(): FunnelState {
         customEndDate,
         onlyDirectEntry,
         signal: controller.signal,
-        search: locationSearch,
       })
 
       if (controller.signal.aborted || version !== configurationVersion.current) return
@@ -218,7 +208,7 @@ export function useFunnel(): FunnelState {
         setFunnelSql(result.sql ? normalizeGeneratedSql(result.sql) : null)
 
         if (result.shareParams) {
-          if (isCurrentLocation()) replaceSearchParams(result.shareParams)
+          window.history.replaceState({}, '', `${window.location.pathname}?${result.shareParams.toString()}`)
         }
       }
     } finally {
@@ -227,17 +217,7 @@ export function useFunnel(): FunnelState {
         setLoading(false)
       }
     }
-  }, [
-    captureLocation,
-    locationSearch,
-    replaceSearchParams,
-    customEndDate,
-    customStartDate,
-    onlyDirectEntry,
-    period,
-    selectedWebsite,
-    steps,
-  ])
+  }, [customEndDate, customStartDate, onlyDirectEntry, period, selectedWebsite, steps])
 
   const dateRange = getDateRangeFromPeriod(period, customStartDate, customEndDate)
   const hasValidSteps =

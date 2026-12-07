@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useMemo } from 'react'
 import {
   createCategory,
@@ -138,7 +137,6 @@ const useCanvasAdminFlow = ({
   setCreateTeamError,
   setIsCreatingTeam,
 }: UseCanvasAdminFlowParams) => {
-  const navigate = useNavigate()
   const loadExistingCanvasOptions = useCallback(
     async (projectIdToLoad: number | null) => {
       if (projectIdToLoad === null) {
@@ -392,7 +390,7 @@ const useCanvasAdminFlow = ({
       setCanvasDefaultCustomStartDate(nextDefaultPeriod === 'custom' ? defaultCustomStartDate : undefined)
       setCanvasDefaultCustomEndDate(nextDefaultPeriod === 'custom' ? defaultCustomEndDate : undefined)
       setCanvasHideDateFilter(Boolean(hideDateFilter))
-      setCanvasUrlPathFilter(defaultUrlPath?.trim() || '/')
+      setCanvasUrlPathFilter(defaultUrlPath?.trim() ?? '')
       setCanvasHideUrlPathFilter(Boolean(hideUrlPathFilter))
       setIsCanvasSettingsModalOpen(false)
       return
@@ -408,7 +406,7 @@ const useCanvasAdminFlow = ({
         defaultCustomStartDate,
         defaultCustomEndDate,
         Boolean(hideDateFilter),
-        defaultUrlPath?.trim() || '/',
+        defaultUrlPath?.trim() ?? '',
         Boolean(hideUrlPathFilter),
       )
       await updateDashboard(projectId, dashboardId, { name: nextName, description: nextDescription })
@@ -419,7 +417,7 @@ const useCanvasAdminFlow = ({
       setCanvasDefaultCustomStartDate(nextDefaultPeriod === 'custom' ? defaultCustomStartDate : undefined)
       setCanvasDefaultCustomEndDate(nextDefaultPeriod === 'custom' ? defaultCustomEndDate : undefined)
       setCanvasHideDateFilter(Boolean(hideDateFilter))
-      setCanvasUrlPathFilter(defaultUrlPath?.trim() || '/')
+      setCanvasUrlPathFilter(defaultUrlPath?.trim() ?? '')
       setCanvasHideUrlPathFilter(Boolean(hideUrlPathFilter))
       setIsCanvasSettingsModalOpen(false)
       setRenameCanvasError(null)
@@ -447,7 +445,7 @@ const useCanvasAdminFlow = ({
       setIsCreatingCanvas(true)
       setCreateCanvasError(null)
       const createdDashboard = await createDashboard(selectedProjectId, canvasName, CANVAS_DASHBOARD_TOKEN)
-      void navigate(`/canvas?projectId=${selectedProjectId}&dashboardId=${createdDashboard.id}`)
+      window.location.href = `/canvas?projectId=${selectedProjectId}&dashboardId=${createdDashboard.id}`
     } catch (error) {
       setCreateCanvasError(error instanceof Error ? error.message : 'Kunne ikke opprette canvas')
     } finally {

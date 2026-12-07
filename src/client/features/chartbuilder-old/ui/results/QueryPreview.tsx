@@ -1,7 +1,6 @@
-import { Link as RouterLink } from 'react-router-dom'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useFeatureFlag } from '../../../../shared/hooks/useFeatureFlag.ts'
-import { getGcpProjectId } from '../../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../../shared/lib/runtimeConfig.ts'
 import { Heading, Link, Button, Alert, Modal, TextField, Select, UNSAFE_Combobox } from '@navikt/ds-react'
 import { ArrowCirclepathReverseIcon, ExternalLinkIcon, FilesIcon } from '@navikt/aksel-icons'
 import type { ILineChartProps, IVerticalBarChartProps } from '@fluentui/react-charting'
@@ -333,7 +332,7 @@ const QueryPreview = ({
       const projectId = getGcpProjectId()
       const fromSql = `TIMESTAMP('${format(dateRange.from, 'yyyy-MM-dd')}')`
       const toSql = `TIMESTAMP('${format(dateRange.to, 'yyyy-MM-dd')}T23:59:59')`
-      const replacement = `AND \`${projectId}.umami_views.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
+      const replacement = `AND \`${projectId}.${getUmamiViewsDataset()}.event\`.created_at BETWEEN ${fromSql} AND ${toSql}`
       processedSql = processedSql.replace(/\[\[\s*AND\s*\{\{created_at\}\}\s*\]\]/gi, replacement)
     }
 
@@ -1185,6 +1184,13 @@ const QueryPreview = ({
       : 'Oversikt'
     : ''
 
+  const handleGoToSavedDashboard = () => {
+    if (!savedDashboardUrl) return
+    if (typeof window !== 'undefined') {
+      window.location.href = savedDashboardUrl
+    }
+  }
+
   // Show loading message after 10 seconds
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -1555,7 +1561,7 @@ const QueryPreview = ({
 
               {saveSuccess && savedLocation && (
                 <Alert variant="success" size="small">
-                  <Link as={RouterLink} to={savedDashboardUrl}>
+                  <Link href={savedDashboardUrl}>
                     Grafen er lagt til i "{savedLocation.dashboardName}". Åpne i {savedDashboardLabel}.
                   </Link>
                 </Alert>
@@ -1789,7 +1795,7 @@ const QueryPreview = ({
           {savedLocation && <p>Grafen er lagt til i "{savedLocation.dashboardName}". Hva vil du gjøre nå?</p>}
         </Modal.Body>
         <Modal.Footer>
-          <Button as={RouterLink} to={savedDashboardUrl}>
+          <Button onClick={handleGoToSavedDashboard}>
             Gå til {savedLocation && isCanvasDashboard(savedLocation.dashboardDescription) ? 'canvas' : 'dashboard'}
           </Button>
           <Button variant="secondary" onClick={() => setShowSaveSuccessModal(false)}>

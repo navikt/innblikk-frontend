@@ -1,8 +1,8 @@
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig.ts'
 import { getEntranceSummaryChannelCaseSql } from './entranceSummaryChannels'
 
 const projectId = getGcpProjectId()
-const eventTable = `\`${projectId}.umami_views.event\``
+const eventTable = `\`${projectId}.${getUmamiViewsDataset()}.event\``
 
 const baseQuery = `
 WITH base_query AS (
