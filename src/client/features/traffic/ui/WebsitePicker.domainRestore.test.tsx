@@ -1,6 +1,6 @@
 import { render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter } from 'react-router-dom'
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
 import { useState } from 'react'
 
@@ -64,6 +64,22 @@ describe('WebsitePicker domain restore', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('clears the previous sidegroup only when the user switches websites', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState({}, '', `/trafikkanalyse?websiteId=${PROD_DEFAULT_ID}&sidegroupId=42`)
+    const { getByTestId, getByRole, findByRole } = render(
+      <BrowserRouter>
+        <Harness />
+      </BrowserRouter>,
+    )
+    await waitFor(() => expect(getByTestId('selected-id')).toHaveTextContent(PROD_DEFAULT_ID))
+    expect(new URLSearchParams(window.location.search).get('sidegroupId')).toBe('42')
+    await user.type(getByRole('combobox'), 'gaupe')
+    await user.click(await findByRole('option', { name: 'gaupe.nav.no' }))
+    expect(new URLSearchParams(window.location.search).get('websiteId')).toBe('gaupe-id')
+    expect(new URLSearchParams(window.location.search).has('sidegroupId')).toBe(false)
   })
 
   it('selects the website matching ?domain= after websites load (fresh visit, empty localStorage)', async () => {
