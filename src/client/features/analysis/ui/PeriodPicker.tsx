@@ -38,18 +38,31 @@ function CustomPeriodInputs({
   endDate?: Date
   onApply: (from: Date, to: Date) => void
 }) {
-  const [fromError, setFromError] = useState<string>()
-  const [toError, setToError] = useState<string>()
+  const [attempted, setAttempted] = useState(false)
+  const fromRef = useRef<HTMLInputElement>(null)
+  const toRef = useRef<HTMLInputElement>(null)
   const from = useDatepicker({
     defaultSelected: startDate && isValid(startDate) ? startOfDay(startDate) : undefined,
-    onValidate: (validation) => setFromError(validation.isValidDate ? undefined : 'Oppgi en gyldig fra-dato.'),
   })
   const to = useDatepicker({
     defaultSelected: endDate && isValid(endDate) ? startOfDay(endDate) : undefined,
-    onValidate: (validation) => setToError(validation.isValidDate ? undefined : 'Oppgi en gyldig til-dato.'),
   })
   const reversed = Boolean(from.selectedDay && to.selectedDay && to.selectedDay < from.selectedDay)
-  const canApply = Boolean(from.selectedDay && to.selectedDay && !fromError && !toError && !reversed)
+  const fromError =
+    attempted && !from.selectedDay
+      ? from.inputProps.value
+        ? 'Oppgi en gyldig fra-dato.'
+        : 'Velg en fra-dato.'
+      : undefined
+  const toError = attempted
+    ? !to.selectedDay
+      ? to.inputProps.value
+        ? 'Oppgi en gyldig til-dato.'
+        : 'Velg en til-dato.'
+      : reversed
+        ? 'Til-dato må være samme dag som eller etter fra-dato.'
+        : undefined
+    : undefined
 
   return (
     <VStack gap="space-16">
@@ -57,23 +70,25 @@ function CustomPeriodInputs({
         Egendefinert periode
       </Label>
       <DatePicker {...from.datepickerProps} strategy="fixed">
-        <DatePicker.Input {...from.inputProps} label="Fra" size="small" error={fromError} />
+        <DatePicker.Input {...from.inputProps} ref={fromRef} label="Fra" size="small" error={fromError} />
       </DatePicker>
       <DatePicker {...to.datepickerProps} strategy="fixed">
-        <DatePicker.Input
-          {...to.inputProps}
-          label="Til"
-          size="small"
-          error={toError ?? (reversed ? 'Til-dato må være samme dag som eller etter fra-dato.' : undefined)}
-        />
+        <DatePicker.Input {...to.inputProps} ref={toRef} label="Til" size="small" error={toError} />
       </DatePicker>
       <HStack>
         <Button
           type="button"
           size="small"
-          disabled={!canApply}
           onClick={() => {
-            if (canApply && from.selectedDay && to.selectedDay) onApply(from.selectedDay, to.selectedDay)
+            setAttempted(true)
+            if (!from.selectedDay || !to.selectedDay || reversed) {
+              requestAnimationFrame(() => {
+                const input = !from.selectedDay ? fromRef.current : toRef.current
+                input?.focus()
+              })
+              return
+            }
+            onApply(from.selectedDay, to.selectedDay)
           }}
         >
           Velg periode
