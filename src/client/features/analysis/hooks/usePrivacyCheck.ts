@@ -75,7 +75,7 @@ export const usePrivacyCheck = () => {
       }
 
       try {
-        let dryRun = !force && period === 'custom'
+        let dryRun = !force
         let shouldRetry = false
 
         do {

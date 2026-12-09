@@ -50,6 +50,8 @@ describe('PeriodPicker', () => {
     ['Siste 3 måneder', 'last_90_days'],
     ['Hittil i år', 'current_year'],
   ])('applies %s as a relative period', async (label, period) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 9, 12))
     const user = userEvent.setup()
     const changes = callbacks()
     render(<PeriodPicker period="last_7_days" startDate={undefined} endDate={undefined} {...changes} />)
