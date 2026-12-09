@@ -21,6 +21,25 @@ describe('privacy check cost confirmation', () => {
   afterEach(() => vi.useRealTimers())
 
   it.each([
+    ['month', new Date(2026, 11, 1, 12), '/personvern'],
+    ['week', new Date(2026, 11, 7, 12), '/personvern?period=this_week'],
+  ])('does not send a reversed range on the first day of the %s', async (_period, date, url) => {
+    vi.setSystemTime(date)
+    const { result } = renderHook(usePrivacyCheck, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
+      ),
+    })
+
+    await act(async () => result.current.fetchData())
+
+    expect(fetchPrivacyCheck).not.toHaveBeenCalled()
+    expect(result.current.error).toBe('Vennligst velg en gyldig periode.')
+    expect(result.current.loading).toBe(false)
+    expect(result.current.data).toBeNull()
+  })
+
+  it.each([
     ['last_90_days', undefined],
     ['current_year', undefined],
     ['last_90_days', website],

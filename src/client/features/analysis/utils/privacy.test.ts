@@ -47,4 +47,12 @@ describe('calculatePrivacyDateRange', () => {
     vi.setSystemTime(new Date(2027, 0, 1, 12))
     expect(calculatePrivacyDateRange('current_year')).toBeNull()
   })
+
+  it.each([
+    ['current_month', new Date(2026, 11, 1, 12)],
+    ['this_week', new Date(2026, 11, 7, 12)],
+  ])('rejects %s when there are no completed days', (period, date) => {
+    vi.setSystemTime(date)
+    expect(calculatePrivacyDateRange(period)).toBeNull()
+  })
 })

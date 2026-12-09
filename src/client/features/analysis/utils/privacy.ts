@@ -11,7 +11,9 @@ export const calculatePrivacyDateRange = (
   customStartDate?: Date,
   customEndDate?: Date,
 ): PrivacyDateRange | null => {
-  return getDateRangeFromPeriod(period, customStartDate, customEndDate)
+  const range = getDateRangeFromPeriod(period, customStartDate, customEndDate)
+  if (!range || range.startDate > range.endDate) return null
+  return range
 }
 
 const UUID_PATTERN = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/
