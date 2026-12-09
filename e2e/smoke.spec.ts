@@ -337,7 +337,10 @@ test.describe('App smoke tests', () => {
       expect(resetBounds).not.toBeNull()
       const fieldBounds = []
       for (const name of ['Nettside', 'URL-sti', 'Periode']) {
-        const field = page.getByRole('combobox', { name, exact: true })
+        const field =
+          name === 'Periode'
+            ? page.getByRole('button', { name: /^Periode:/ })
+            : page.getByRole('combobox', { name, exact: true })
         const bounds = await field.evaluate((input) => {
           const { x, y, width, height } = (
             input.closest('.aksel-combobox__wrapper-inner') ?? input
@@ -857,7 +860,7 @@ for (const width of [390, 1440]) {
     await expect(dialog).toBeVisible()
     await expect(page).toHaveURL(/\/brukergrupper\?websiteId=site-1$/)
     await expect(dialog.getByRole('heading', { name: 'Søkere', exact: true })).toBeVisible()
-    await expect(page.getByLabel('Periode', { exact: true })).toHaveValue('last_7_days')
+    await expect(dialog.getByRole('button', { name: 'Periode: Siste 7 dager', exact: true })).toBeVisible()
     await expect(page.getByText('120 unike brukere', { exact: true })).toBeVisible()
     expect(queries).toHaveLength(1)
     await expect(page.getByRole('button', { name: 'Se mer om gruppen', exact: true })).toHaveCount(0)
@@ -872,7 +875,12 @@ for (const width of [390, 1440]) {
     await page.keyboard.press('Escape')
     await expect(dialog).toBeVisible()
     await expect(page.getByRole('button', { name: /Hvordan telles/ })).toHaveCount(0)
-    await page.getByLabel('Periode', { exact: true }).selectOption('last_28_days')
+    await dialog.getByRole('button', { name: 'Periode: Siste 7 dager', exact: true }).click()
+    await page
+      .getByRole('dialog', { name: 'Velg periode', exact: true })
+      .getByRole('button', { name: 'Siste 30 dager', exact: true })
+      .click()
+    await expect(dialog.getByRole('button', { name: 'Periode: Siste 30 dager', exact: true })).toBeVisible()
     await expect(page.getByText('120 unike brukere', { exact: true })).not.toBeVisible()
     expect(queries).toHaveLength(1)
     await page.getByRole('button', { name: 'Oppdater', exact: true }).click()
@@ -888,7 +896,7 @@ for (const width of [390, 1440]) {
     await expect(previewButton).toBeFocused()
     await previewButton.click()
     await expect(dialog).toBeVisible()
-    await expect(page.getByLabel('Periode', { exact: true })).toHaveValue('last_7_days')
+    await expect(dialog.getByRole('button', { name: 'Periode: Siste 7 dager', exact: true })).toBeVisible()
     await expect(page.getByText('120 unike brukere', { exact: true })).toBeVisible()
     expect(queries).toHaveLength(3)
 
