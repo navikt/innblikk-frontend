@@ -142,12 +142,16 @@ export const PERIOD_OPTIONS = [
   { value: 'last_28_days', label: 'Siste 28 dager' },
   { value: 'current_month', label: 'Denne måneden' },
   { value: 'last_month', label: 'Forrige måned' },
+  { value: 'last_30_days', label: 'Siste 30 dager' },
+  { value: 'last_90_days', label: 'Siste 3 måneder' },
+  { value: 'current_year', label: 'Hittil i år' },
 ] as const
 
 /**
  * Get start and end dates from a period string.
  * Supports: today, yesterday, this_week, last_7_days, last_week, last_28_days,
- * current_month, last_month, and custom (requires customStartDate/customEndDate).
+ * last_30_days, last_90_days, current_year, current_month, last_month,
+ * and custom (requires customStartDate/customEndDate).
  */
 export const getDateRangeFromPeriod = (
   period: string,
@@ -195,8 +199,18 @@ export const getDateRangeFromPeriod = (
     }
 
     case 'last_28_days':
-      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 28, 0, 0, 0, 0)
+    case 'last_30_days':
+    case 'last_90_days': {
+      const days = period === 'last_28_days' ? 28 : period === 'last_30_days' ? 30 : 90
+      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 0, 0, 0, 0)
       endDate = endOfYesterday
+      break
+    }
+
+    case 'current_year':
+      startDate = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0)
+      endDate = endOfYesterday
+      if (endDate < startDate) return null
       break
 
     case 'current_month':

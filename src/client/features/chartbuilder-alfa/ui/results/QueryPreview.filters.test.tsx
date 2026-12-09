@@ -56,7 +56,7 @@ describe('chartbuilder preview filters', () => {
       />,
     )
 
-    expect(screen.getByRole('combobox', { name: 'Periode' })).toHaveValue('last_7_days')
+    expect(screen.getByRole('button', { name: 'Periode: Siste 7 dager' })).toBeInTheDocument()
     expect(screen.getByText('Tilleggsvalg')).toBeInTheDocument()
   })
 
@@ -65,7 +65,7 @@ describe('chartbuilder preview filters', () => {
 
     render(<QueryPreview sql="SELECT 1 [[AND {{created_at}} ]]" filters={[]} />)
 
-    expect(await screen.findByRole('combobox', { name: 'Periode' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Periode: Siste 7 dager' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Vis resultater' })).toBeInTheDocument()
   })
 
@@ -164,12 +164,13 @@ describe('chartbuilder preview filters', () => {
       screen.getByRole('button', { name: 'Vis resultater' }).compareDocumentPosition(reset) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Periode' }), 'yesterday')
+    await user.click(screen.getByRole('button', { name: 'Periode: Siste 7 dager' }))
+    await user.click(screen.getByRole('button', { name: 'Siste 30 dager' }))
     await user.click(reset)
     const dialog = await screen.findByRole('dialog', { name: 'Tilbakestill alle valg?' })
     await user.click(within(dialog).getByRole('button', { name: 'Avbryt' }))
     expect(onResetAll).not.toHaveBeenCalled()
-    expect(screen.getByRole('combobox', { name: 'Periode' })).toHaveValue('yesterday')
+    expect(screen.getByRole('button', { name: 'Periode: Siste 30 dager' })).toBeInTheDocument()
     await user.click(reset)
     await user.click(
       within(await screen.findByRole('dialog', { name: 'Tilbakestill alle valg?' })).getByRole('button', {
@@ -177,7 +178,7 @@ describe('chartbuilder preview filters', () => {
       }),
     )
     expect(onResetAll).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('combobox', { name: 'Periode' })).toHaveValue('last_7_days')
+    expect(screen.getByRole('button', { name: 'Periode: Siste 7 dager' })).toBeInTheDocument()
   })
 
   it('always shows the period picker and rewrites concrete chart bounds when executing', async () => {
@@ -211,7 +212,7 @@ describe('chartbuilder preview filters', () => {
     )
 
     // The picker is the single period control — visible even with concrete SQL bounds.
-    expect(await screen.findByRole('combobox', { name: 'Periode' })).toHaveValue('last_7_days')
+    expect(await screen.findByRole('button', { name: 'Periode: Siste 7 dager' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Vis resultater' }))
 
@@ -298,7 +299,7 @@ describe('chartbuilder preview filters', () => {
       await user.click(picker)
       await user.click(screen.getByRole('option', { name: path === '/' ? '/ (forsiden)' : path }))
     }
-    expect(screen.getByRole('combobox', { name: 'Periode' })).toHaveValue('last_7_days')
+    expect(screen.getByRole('button', { name: 'Periode: Siste 7 dager' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Vis resultater' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/bigquery', expect.any(Object)))
     const request = fetchMock.mock.calls.find(([url]) => url === '/api/bigquery')?.[1] as RequestInit
@@ -334,7 +335,7 @@ describe('chartbuilder preview filters', () => {
     )
     expect(screen.queryByRole('button', { name: '/ (forsiden) slett' })).not.toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Side (URL)' })).toHaveValue('')
-    expect(screen.getByRole('combobox', { name: 'Periode' })).toHaveValue('last_7_days')
+    expect(screen.getByRole('button', { name: 'Periode: Siste 7 dager' })).toBeInTheDocument()
   })
 
   it('preserves the front-page default and reset in the current edition', async () => {
@@ -359,7 +360,7 @@ describe('chartbuilder preview filters', () => {
     )
     expect(screen.getByRole('button', { name: '/ (forsiden) slett' })).toBeVisible()
     expect(screen.queryByRole('button', { name: '/soknad slett' })).not.toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Periode' })).toHaveValue('last_7_days')
+    expect(screen.getByRole('button', { name: 'Periode: Siste 7 dager' })).toBeInTheDocument()
   })
 
   it('keeps the URL input available when date initialization runs and dashboard overrides are toggled', async () => {

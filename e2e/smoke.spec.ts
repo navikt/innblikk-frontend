@@ -385,7 +385,7 @@ test.describe('App smoke tests', () => {
       await page.evaluate('window.scrollTo({ top: 0, behavior: "instant" })')
       const settingsBounds = await settings.boundingBox()
       const groupingBounds = await page.getByText('Fordelt på...', { exact: true }).boundingBox()
-      const previewBounds = await page.getByRole('combobox', { name: 'Periode', exact: true }).boundingBox()
+      const previewBounds = await page.getByRole('button', { name: /^Periode:/ }).boundingBox()
       expect(settingsBounds).not.toBeNull()
       expect(groupingBounds).not.toBeNull()
       expect(previewBounds).not.toBeNull()

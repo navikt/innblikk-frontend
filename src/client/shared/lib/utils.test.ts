@@ -37,6 +37,28 @@ describe('getDateRangeFromPeriod', () => {
     expect(month?.endDate).toEqual(new Date(2026, 8, 29, 23, 59, 59, 999))
   })
 
+  it.each([
+    ['last_30_days', new Date(2026, 11, 9, 12), new Date(2026, 10, 9), new Date(2026, 11, 8, 23, 59, 59, 999)],
+    ['last_90_days', new Date(2027, 0, 1, 12), new Date(2026, 9, 3), new Date(2026, 11, 31, 23, 59, 59, 999)],
+    ['last_30_days', new Date(2026, 2, 30, 12), new Date(2026, 1, 28), new Date(2026, 2, 29, 23, 59, 59, 999)],
+    ['last_30_days', new Date(2026, 9, 26, 12), new Date(2026, 8, 26), new Date(2026, 9, 25, 23, 59, 59, 999)],
+  ])('calculates %s using completed calendar days at %s', (period, now, startDate, endDate) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    expect(getDateRangeFromPeriod(period)).toEqual({ startDate, endDate })
+  })
+
+  it('ends year-to-date yesterday and has no completed range on January 1', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 9, 12))
+    expect(getDateRangeFromPeriod('current_year')).toEqual({
+      startDate: new Date(2026, 0, 1),
+      endDate: new Date(2026, 11, 8, 23, 59, 59, 999),
+    })
+    vi.setSystemTime(new Date(2027, 0, 1, 12))
+    expect(getDateRangeFromPeriod('current_year')).toBeNull()
+  })
+
   it('still includes the current partial day for today', () => {
     vi.useFakeTimers()
     const now = new Date(2026, 8, 28, 12, 34, 56)
