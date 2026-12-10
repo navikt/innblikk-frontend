@@ -1,29 +1,43 @@
-name: 'Deploy Test (Manual)'
+name: 'Deploy to test'
+run-name: 'Deploy ${{ inputs.ref }} to test'
 
+# Deploys any branch, tag or commit to the test app (reops-innblikk-frontend-test) in dev-gcp.
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: "Branch to build, including a PR's source branch in this repository"
+      ref:
+        description: 'Branch, tag or commit to deploy'
         type: string
+        required: true
         default: main
 
 concurrency:
-  group: deploy-test-manual
+  group: deploy-test
   cancel-in-progress: false
 
 jobs:
+  ci:
+    name: 'CI'
+    uses: ./.github/workflows/ci.yaml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      ref: ${{ inputs.ref }}
+
   build:
-    if: github.ref == 'refs/heads/main'
+    name: 'Build'
+    needs: ci
     uses: navikt/reops-workflows/.github/workflows/build.yaml@v1
     permissions:
       contents: read
       packages: read
       id-token: write
     with:
-      ref: refs/heads/${{ inputs.branch }}
+      ref: ${{ inputs.ref }}
 
   deploy:
+    name: 'Deploy'
     needs: build
     uses: navikt/reops-workflows/.github/workflows/deploy.yaml@v1
     permissions:
@@ -32,5 +46,5 @@ jobs:
     with:
       cluster: dev-gcp
       manifest: .nais/test/nais-test.yaml
-      ref: ${{ github.sha }}
+      ref: ${{ needs.build.outputs.source-sha }}
       image: ${{ needs.build.outputs.image }}
