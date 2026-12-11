@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging, getAnalysisTypeOverride } from '../../bigquery/audit.js'
 import {
   MAX_BYTES_BILLED,
@@ -37,8 +38,8 @@ export function createTrafficRouter({ bigquery, GCP_PROJECT_ID, BIGQUERY_TIMEZON
       const useSwitch = useDistinctId && hasCountBySwitchAt
       const col = useDistinctId ? 'e.' : ''
       const fromClause = useDistinctId
-        ? `\`${GCP_PROJECT_ID}.umami_views.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.umami_views.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
-        : `\`${GCP_PROJECT_ID}.umami_views.event\``
+        ? `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
+        : `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\``
       const sessionIdAsString = `CAST(${col}session_id AS STRING)`
       const distinctIdWithFallback = `COALESCE(NULLIF(s.distinct_id, ''), ${sessionIdAsString})`
       const userIdExpression = useSwitch
@@ -339,7 +340,7 @@ export function createTrafficRouter({ bigquery, GCP_PROJECT_ID, BIGQUERY_TIMEZON
         proportionCTE = `
                   total_site_visitors AS (
                       SELECT COUNT(DISTINCT session_id) as total_count
-                      FROM \`${GCP_PROJECT_ID}.umami_views.event\`
+                      FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\`
                       WHERE website_id = @websiteId
                         AND created_at BETWEEN @startDate AND @endDate
                         AND event_type = 1 -- Pageview
@@ -379,7 +380,7 @@ export function createTrafficRouter({ bigquery, GCP_PROJECT_ID, BIGQUERY_TIMEZON
                           referrer_domain,
                           ${normalizeUrlSql('url_path')} as url_path,
                           created_at
-                      FROM \`${GCP_PROJECT_ID}.umami_views.event\`
+                      FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\`
                       WHERE website_id = @websiteId
                         AND created_at BETWEEN @startDate AND @endDate
                         AND event_type = 1 -- Pageview
@@ -426,7 +427,7 @@ export function createTrafficRouter({ bigquery, GCP_PROJECT_ID, BIGQUERY_TIMEZON
                           ${normalizeUrlSql('url_path')} as url_path,
                           created_at,
                           ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY created_at) as rn
-                      FROM \`${GCP_PROJECT_ID}.umami_views.event\`
+                      FROM \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\`
                       WHERE website_id = @websiteId
                         AND created_at BETWEEN @startDate AND @endDate
                         AND event_type = 1 -- Pageview
@@ -555,8 +556,8 @@ export function createTrafficRouter({ bigquery, GCP_PROJECT_ID, BIGQUERY_TIMEZON
       const useSwitch = useDistinctId && hasCountBySwitchAt
       const col = useDistinctId ? 'e.' : ''
       const fromClause = useDistinctId
-        ? `\`${GCP_PROJECT_ID}.umami_views.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.umami_views.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
-        : `\`${GCP_PROJECT_ID}.umami_views.event\``
+        ? `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
+        : `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\``
       const sessionIdAsString = `CAST(${col}session_id AS STRING)`
       const distinctIdWithFallback = `COALESCE(NULLIF(s.distinct_id, ''), ${sessionIdAsString})`
       const userIdExpression = useSwitch
@@ -735,8 +736,8 @@ export function createTrafficRouter({ bigquery, GCP_PROJECT_ID, BIGQUERY_TIMEZON
       const useSwitch = useDistinctId && hasCountBySwitchAt
       const col = useDistinctId ? 'e.' : ''
       const fromClause = useDistinctId
-        ? `\`${GCP_PROJECT_ID}.umami_views.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.umami_views.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
-        : `\`${GCP_PROJECT_ID}.umami_views.event\``
+        ? `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
+        : `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\``
       const sessionIdAsString = `CAST(${col}session_id AS STRING)`
       const distinctIdWithFallback = `COALESCE(NULLIF(s.distinct_id, ''), ${sessionIdAsString})`
       const userIdExpression = useSwitch
@@ -936,8 +937,8 @@ export function createTrafficRouter({ bigquery, GCP_PROJECT_ID, BIGQUERY_TIMEZON
       const useSwitch = useDistinctId && hasCountBySwitchAt
       const col = useDistinctId ? 'e.' : ''
       const fromClause = useDistinctId
-        ? `\`${GCP_PROJECT_ID}.umami.public_website_event\` e LEFT JOIN \`${GCP_PROJECT_ID}.umami_views.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
-        : `\`${GCP_PROJECT_ID}.umami.public_website_event\``
+        ? `\`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website_event\` e LEFT JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
+        : `\`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website_event\``
       const sessionIdAsString = `CAST(${col}session_id AS STRING)`
       const distinctIdWithFallback = `COALESCE(NULLIF(s.distinct_id, ''), ${sessionIdAsString})`
       const userIdExpression = useSwitch

@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging } from '../../bigquery/audit.js'
 import { requireBigQuery, getNavIdent, getDryRunStats, MAX_BYTES_BILLED, prepareGeneratedSql } from './helpers.js'
 import { logger } from '../../logger.js'
@@ -33,8 +34,8 @@ export function createRetentionRoutes({ bigquery, GCP_PROJECT_ID }) {
       const urlMatchCondition =
         pathOperator === 'starts-with' ? 'LOWER(url_path_clean) LIKE @urlPathPattern' : 'url_path_clean = @urlPath'
       const fromClause = useDistinctId
-        ? `\`${GCP_PROJECT_ID}.umami_views.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.umami_views.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
-        : `\`${GCP_PROJECT_ID}.umami_views.event\``
+        ? `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\` e LEFT JOIN \`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\` s ON e.session_id = s.session_id AND s.created_at BETWEEN @startDate AND @endDate`
+        : `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.event\``
       const userIdExpression = useSwitch
         ? `IF(${col}created_at >= @countBySwitchAt, s.distinct_id, ${col}session_id)`
         : useDistinctId

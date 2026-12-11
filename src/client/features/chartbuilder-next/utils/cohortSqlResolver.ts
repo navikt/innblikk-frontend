@@ -3,7 +3,7 @@ import type { SegmentDefinition } from '../../../shared/types/chart.ts'
 import { resolveNodeToSql } from '../../cohortmanager/utils/cohortSqlResolver.ts'
 import type { ResolveContext } from '../../cohortmanager/utils/cohortSqlResolver.ts'
 import { SESSION_COLUMNS } from '../model/constants.ts'
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig.ts'
 
 /**
  * Adapts the canonical, tested per-visitor EXISTS-based resolver
@@ -98,7 +98,7 @@ export function resolveCohortToSegmentDefinition(
     // this view's repeated `event_parameters` record, not as plain eventsTable
     // columns — see sqlGenerator.ts's `ed_view` join for the non-cohort analog.
     resolveEventParamsJoin: () => ({
-      table: `\`${getGcpProjectId()}.umami_views.event_data\``,
+      table: `\`${getGcpProjectId()}.${getUmamiViewsDataset()}.event_data\``,
       joinOn: [
         { rowColumn: 'event_id', viewColumn: 'website_event_id' },
         { rowColumn: 'website_id', viewColumn: 'website_id' },

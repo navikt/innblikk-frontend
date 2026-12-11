@@ -2,6 +2,7 @@ import { Button } from '@navikt/ds-react'
 import { ReadMore } from '@navikt/ds-react'
 import { Events } from '@navikt/analytics-types'
 import { trackEvent } from '../../../shared/lib/trackEvent.ts'
+import { getUmamiDataset, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 
 interface AvailableTablesInfoProps {
   projectId: string
@@ -44,17 +45,23 @@ export default function AvailableTablesInfo({ projectId }: AvailableTablesInfoPr
       }
     >
       <ul className="space-y-3">
-        <TableEntry label="Nettsider/apper" tableName={`${projectId}.umami.public_website`} />
-        <TableEntry label="Personer" tableName={`${projectId}.umami_views.session`} />
-        <TableEntry label="Alle hendelser" tableName={`${projectId}.umami_views.event`} />
-        <TableEntry label="Egenfedinerte hendelser metadata" tableName={`${projectId}.umami_views.event_data`} />
+        <TableEntry label="Nettsider/apper" tableName={`${projectId}.${getUmamiDataset()}.public_website`} />
+        <TableEntry label="Personer" tableName={`${projectId}.${getUmamiViewsDataset()}.session`} />
+        <TableEntry label="Alle hendelser" tableName={`${projectId}.${getUmamiViewsDataset()}.event`} />
+        <TableEntry
+          label="Egenfedinerte hendelser metadata"
+          tableName={`${projectId}.${getUmamiViewsDataset()}.event_data`}
+        />
       </ul>
       <ReadMore header="Umami (legacy)" size="small" className="mt-6 mb-6">
         <ul className="space-y-3">
-          <TableEntry label="Nettsider/apper" tableName={`${projectId}.umami.public_website`} />
-          <TableEntry label="Personer" tableName={`${projectId}.umami.public_session`} />
-          <TableEntry label="Alle hendelser" tableName={`${projectId}.umami.public_website_event`} />
-          <TableEntry label="Egenfedinerte hendelser metadata" tableName={`${projectId}.umami.public_event_data`} />
+          <TableEntry label="Nettsider/apper" tableName={`${projectId}.${getUmamiDataset()}.public_website`} />
+          <TableEntry label="Personer" tableName={`${projectId}.${getUmamiDataset()}.public_session`} />
+          <TableEntry label="Alle hendelser" tableName={`${projectId}.${getUmamiDataset()}.public_website_event`} />
+          <TableEntry
+            label="Egenfedinerte hendelser metadata"
+            tableName={`${projectId}.${getUmamiDataset()}.public_event_data`}
+          />
         </ul>
       </ReadMore>
     </ReadMore>

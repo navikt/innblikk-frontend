@@ -1,5 +1,6 @@
 import type { RetentionRow, QueryStats } from '../model/types'
 import { normalizeUrlToPath, getCookieCountByParams } from '../../../shared/lib/utils'
+import { rewriteRawUmamiTablesToViews } from '../../../shared/lib/runtimeConfig'
 
 export interface FetchRetentionParams {
   websiteId: string
@@ -79,10 +80,7 @@ export async function fetchRetentionData(params: FetchRetentionParams): Promise<
       }
     }
 
-    const normalizeGeneratedSql = (sql: string): string =>
-      sql
-        .replace(/umami\.public_website_event/gi, 'umami_views.event')
-        .replace(/umami\.public_session/gi, 'umami_views.session')
+    const normalizeGeneratedSql = (sql: string): string => rewriteRawUmamiTablesToViews(sql)
 
     return {
       data: result.data ?? [],

@@ -1,4 +1,5 @@
 import express from 'express'
+import { UMAMI_DATASET, UMAMI_VIEWS_DATASET } from '../../bigquery/datasets.js'
 import { addAuditLogging } from '../../bigquery/audit.js'
 import { logger } from '../../logger.js'
 import {
@@ -26,8 +27,8 @@ export function createCompositionRoutes({ bigquery, GCP_PROJECT_ID }) {
       const useDistinctId = countBy === 'distinct_id'
       const useSwitch = useDistinctId && hasCountBySwitchAt
       const table = useDistinctId
-        ? `\`${GCP_PROJECT_ID}.umami_views.session\``
-        : `\`${GCP_PROJECT_ID}.umami.public_session\``
+        ? `\`${GCP_PROJECT_ID}.${UMAMI_VIEWS_DATASET}.session\``
+        : `\`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_session\``
 
       const userIdExpression = useSwitch
         ? `IF(s.created_at >= @countBySwitchAt, s.distinct_id, s.session_id)`
@@ -54,7 +55,7 @@ export function createCompositionRoutes({ bigquery, GCP_PROJECT_ID }) {
                     ? `
                 AND EXISTS (
                   SELECT 1 
-                  FROM \`${GCP_PROJECT_ID}.umami.public_website_event\` e 
+                  FROM \`${GCP_PROJECT_ID}.${UMAMI_DATASET}.public_website_event\` e 
                   WHERE e.session_id = s.session_id 
                     AND e.website_id = @websiteId
                     AND e.created_at BETWEEN @startDate AND @endDate

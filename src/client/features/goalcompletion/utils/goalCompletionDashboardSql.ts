@@ -1,10 +1,10 @@
-import { getGcpProjectId } from '../../../shared/lib/runtimeConfig.ts'
+import { getGcpProjectId, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig.ts'
 import { normalizeGoalStep } from './goalStepUtils'
 import type { GoalStep } from '../model/types'
 
 const projectId = getGcpProjectId()
-const eventTable = `\`${projectId}.umami_views.event\``
-const eventDataTable = `\`${projectId}.umami_views.event_data\``
+const eventTable = `\`${projectId}.${getUmamiViewsDataset()}.event\``
+const eventDataTable = `\`${projectId}.${getUmamiViewsDataset()}.event_data\``
 
 const escapeSqlString = (value: string) => value.replace(/\\/g, '\\\\').replace(/'/g, "''")
 
