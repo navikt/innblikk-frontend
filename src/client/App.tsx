@@ -185,6 +185,7 @@ function App() {
         defer: true,
         src: `https://cdn.nav.no/team-researchops/sporing/sporing${isProd ? '' : '-dev'}.js`,
         'data-website-id': isProd ? '0b8f9b86-ad39-48c3-9083-86ed6a399217' : '51546eed-1f17-4203-bc3a-e740671d7704',
+        'data-opt-out-filters': 'name',
         ...(isProd || isDev
           ? { 'data-domains': isProd ? 'innblikk.ansatt.nav.no' : 'innblikk.ansatt.dev.nav.no' }
           : { 'data-before-send': '__innblikk_sporing_dev__' }),
