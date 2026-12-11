@@ -1,4 +1,5 @@
 import type { PrivacyRow } from '../model/types.ts'
+import { getDateRangeFromPeriod } from '../../../shared/lib/utils.ts'
 
 export interface PrivacyDateRange {
   startDate: Date
@@ -10,52 +11,9 @@ export const calculatePrivacyDateRange = (
   customStartDate?: Date,
   customEndDate?: Date,
 ): PrivacyDateRange | null => {
-  const now = new Date()
-
-  if (period === 'today') {
-    return {
-      startDate: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0),
-      endDate: now,
-    }
-  }
-
-  if (period === 'current_month') {
-    return {
-      startDate: new Date(now.getFullYear(), now.getMonth(), 1),
-      endDate: now,
-    }
-  }
-
-  if (period === 'last_month') {
-    return {
-      startDate: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-      endDate: new Date(now.getFullYear(), now.getMonth(), 0),
-    }
-  }
-
-  if (period === 'custom') {
-    if (!customStartDate || !customEndDate) return null
-
-    const startDate = new Date(customStartDate)
-    startDate.setHours(0, 0, 0, 0)
-
-    const today = new Date()
-    const isToday =
-      customEndDate.getDate() === today.getDate() &&
-      customEndDate.getMonth() === today.getMonth() &&
-      customEndDate.getFullYear() === today.getFullYear()
-
-    const endDate = isToday ? now : new Date(customEndDate)
-    if (!isToday) endDate.setHours(23, 59, 59, 999)
-
-    return { startDate, endDate }
-  }
-
-  // Fallback: current month
-  return {
-    startDate: new Date(now.getFullYear(), now.getMonth(), 1),
-    endDate: now,
-  }
+  const range = getDateRangeFromPeriod(period, customStartDate, customEndDate)
+  if (!range || range.startDate > range.endDate) return null
+  return range
 }
 
 const UUID_PATTERN = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/

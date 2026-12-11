@@ -3,7 +3,7 @@ import { formatDateRange } from '../../analysis/utils/periodPicker.ts'
 import { splitUrlStepInput } from '../../funnel/utils/stepUtils.ts'
 import type { FunnelStep } from '../../funnel/model/types.ts'
 import { isVisualizationMode, type VisualizationMode } from '../../clickmap/model/visualizationMode.ts'
-import { normalizeUrlToPath } from '../../../shared/lib/utils.ts'
+import { normalizeUrlToPath, PERIOD_OPTIONS } from '../../../shared/lib/utils.ts'
 import type { GraphType } from '../../oversikt/model/types.ts'
 import type {
   CanvasCodeLanguage,
@@ -311,16 +311,7 @@ export const getCanvasPeriodLabel = (period: string, customStartDate?: Date, cus
     return formatDateRange(customStartDate, customEndDate)
   }
 
-  const option = [
-    { value: 'today', label: 'I dag' },
-    { value: 'yesterday', label: 'I går' },
-    { value: 'this_week', label: 'Denne uken' },
-    { value: 'last_7_days', label: 'Siste 7 dager' },
-    { value: 'last_week', label: 'Forrige uke' },
-    { value: 'last_28_days', label: 'Siste 28 dager' },
-    { value: 'current_month', label: 'Denne måneden' },
-    { value: 'last_month', label: 'Forrige måned' },
-  ].find((item) => item.value === period)
+  const option = PERIOD_OPTIONS.find((item) => item.value === period)
 
   return option?.label || period
 }

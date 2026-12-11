@@ -27,7 +27,6 @@ export { useBrokenLinks, usePageBrokenLinks, useBrokenLinkPages } from './hooks/
 export { useChartNavigation } from './hooks/useChartNavigation'
 export { useChartLayoutOriginal } from './hooks/useChartLayoutOriginal'
 export { useDiagnosis } from './hooks/useDiagnosis'
-export { usePeriodPicker } from './hooks/usePeriodPicker'
 export { usePrivacyCheck } from './hooks/usePrivacyCheck'
 export { useSpellings } from './hooks/useSpellings'
 export { useWcag } from './hooks/useWcag'

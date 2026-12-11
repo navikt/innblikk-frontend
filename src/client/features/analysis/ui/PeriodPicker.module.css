@@ -1,0 +1,59 @@
+.root {
+  min-width: 0;
+}
+
+.root[data-open='true'] {
+  position: relative;
+  z-index: 1;
+}
+
+.trigger {
+  width: 100%;
+  box-shadow: inset 0 0 0 1px var(--ax-border-neutral);
+}
+
+.trigger > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.triggerLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ax-space-16);
+  text-align: left;
+}
+
+.triggerLabel > svg {
+  flex-shrink: 0;
+}
+
+.content {
+  width: min(36rem, calc(100vw - var(--ax-space-24)));
+  max-height: calc(100dvh - var(--ax-space-24));
+  overflow: auto;
+}
+
+.preset {
+  justify-content: space-between;
+}
+
+.preset[aria-pressed='true'] {
+  background-color: var(--ax-bg-accent-moderate);
+  color: var(--ax-text-accent);
+}
+
+.presets {
+  border-bottom: 1px solid var(--ax-border-neutral-subtle);
+  padding-bottom: var(--ax-space-24);
+}
+
+@media (min-width: 480px) {
+  .presets {
+    border-bottom: none;
+    padding-bottom: 0;
+    border-right: 1px solid var(--ax-border-neutral-subtle);
+    padding-right: var(--ax-space-24);
+  }
+}
