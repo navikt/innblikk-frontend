@@ -10,8 +10,9 @@ permissions:
   packages: read
 
 # Cancel in-progress runs for the same branch/PR so stale runs don't waste minutes.
+# github.workflow is the calling workflow, so Release and Deploy to test on the same branch don't cancel each other.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
