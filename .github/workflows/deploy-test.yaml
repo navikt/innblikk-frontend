@@ -1,19 +1,16 @@
 name: 'Deploy to test'
-run-name: 'Deploy ${{ inputs.ref }} to test'
+run-name: 'Deploy ${{ github.ref_name }} to test'
 
-# Deploys any branch, tag or commit to the test app (reops-innblikk-frontend-test) in dev-gcp.
+# Deploys the branch chosen in "Use workflow from" to the test app (reops-innblikk-frontend-test) in dev-gcp.
+# Coordinate with the team before replacing what is currently running there.
+# Dev and prod only get code from main, through the Release workflow.
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: 'Branch, tag or commit to deploy'
-        type: string
-        required: true
-        default: main
 
 concurrency:
   group: deploy-test
   cancel-in-progress: false
+  queue: max
 
 jobs:
   ci:
@@ -22,8 +19,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-    with:
-      ref: ${{ inputs.ref }}
 
   build:
     name: 'Build'
@@ -33,8 +28,6 @@ jobs:
       contents: read
       packages: read
       id-token: write
-    with:
-      ref: ${{ inputs.ref }}
 
   deploy:
     name: 'Deploy'
@@ -45,6 +38,7 @@ jobs:
       id-token: write
     with:
       cluster: dev-gcp
+      environment: test
       manifest: .nais/test/nais-test.yaml
       ref: ${{ needs.build.outputs.source-sha }}
       image: ${{ needs.build.outputs.image }}

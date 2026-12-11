@@ -1,9 +1,10 @@
-name: 'Roll back prod'
-run-name: 'Roll back prod to ${{ inputs.tag }}'
+name: 'Roll back'
+run-name: 'Roll back dev and prod to ${{ inputs.tag }}'
 
-# Redeploys the exact image recorded in a release tag. Find tags under Tags on GitHub,
+# Redeploys the exact image recorded in a release tag to dev and prod. They run in parallel, so a
+# problem in dev does not hold back the prod rollback. Find tags under Tags on GitHub,
 # or with: git ls-remote --tags origin 'release-*'
-# A new release tag is created, so the nightly refresh keeps the rolled-back code.
+# The prod deploy creates a new release tag, so the nightly refresh keeps the rolled-back code.
 # How release tags and images relate: https://github.com/navikt/reops-workflows/blob/main/docs/tagger-og-images.md
 on:
   workflow_dispatch:
@@ -56,6 +57,19 @@ jobs:
             echo "sha=$SHA"
             echo "image=$IMAGE"
           } >> "$GITHUB_OUTPUT"
+
+  deploy-dev:
+    name: 'Deploy dev'
+    needs: resolve
+    uses: navikt/reops-workflows/.github/workflows/deploy.yaml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      cluster: dev-gcp
+      manifest: .nais/dev/nais-dev.yaml
+      ref: ${{ needs.resolve.outputs.sha }}
+      image: ${{ needs.resolve.outputs.image }}
 
   deploy-prod:
     name: 'Deploy prod'

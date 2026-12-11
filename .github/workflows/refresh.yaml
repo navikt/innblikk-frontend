@@ -1,7 +1,7 @@
-name: 'Refresh prod'
+name: 'Refresh'
 
-# Rebuilds the code in the newest release tag without layer cache and deploys it to prod,
-# so patched base images and packages reach prod even when no code is merged.
+# Rebuilds the code in the newest release tag without layer cache and deploys it to dev and then prod,
+# so patched base images and packages reach them even when no code is merged.
 # How release tags and images relate: https://github.com/navikt/reops-workflows/blob/main/docs/tagger-og-images.md
 on:
   schedule:
@@ -57,9 +57,22 @@ jobs:
       ref: ${{ needs.resolve.outputs.sha }}
       fresh: true
 
+  deploy-dev:
+    name: 'Deploy dev'
+    needs: build
+    uses: navikt/reops-workflows/.github/workflows/deploy.yaml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      cluster: dev-gcp
+      manifest: .nais/dev/nais-dev.yaml
+      ref: ${{ needs.build.outputs.source-sha }}
+      image: ${{ needs.build.outputs.image }}
+
   deploy-prod:
     name: 'Deploy prod'
-    needs: build
+    needs: [build, deploy-dev]
     uses: navikt/reops-workflows/.github/workflows/deploy.yaml@v1
     permissions:
       contents: read
