@@ -74,6 +74,8 @@ export default function SqlNextPage() {
 
     setUrlPath,
     handleCustomVariableChange,
+    handleCustomFilterConfigChange,
+    handleFixSingleBraces,
     handleQueryChange,
     handleWebsiteIdsChange,
     handleUpgradeTables,
@@ -198,6 +200,7 @@ export default function SqlNextPage() {
                     filter={filter}
                     value={customVariableValues[filter.name] || ''}
                     onChange={(value) => handleCustomVariableChange(filter.name, value)}
+                    onConfigChange={(patch) => handleCustomFilterConfigChange(filter.name, patch)}
                     websiteIds={websiteIds}
                     dateRange={dateRange}
                   />
@@ -217,6 +220,16 @@ export default function SqlNextPage() {
                     Etiketter og egne forslag kan angis i en SQL-kommentar. Forslag begrenser ikke hvilke verdier du kan
                     skrive.
                   </BodyShort>
+                  <BodyShort size="small" className="mt-2">
+                    Metabase-feltfiltre (WHERE {'{{dato}}'}) trenger en kolonne. Kolonnene created_at, url_path og
+                    website_id styres av periode, URL-sti og nettside på siden. Type og flere verdier angis også i
+                    kommentaren, eller med typevelgeren under feltet.
+                  </BodyShort>
+                  <pre className="whitespace-pre-wrap text-sm my-2">
+                    {
+                      '-- @filter dato {"column":"e.created_at"}\n-- @filter enheter {"type":"text","multiple":true}\nWHERE {{dato}} [[AND device IN ({{enheter}})]]'
+                    }
+                  </pre>
                   <pre className="whitespace-pre-wrap text-sm my-2">
                     {'-- @filter device {"label":"Enhet","options":["mobile","desktop"]}\n[[AND device = {{device}}]]'}
                   </pre>
@@ -338,7 +351,22 @@ export default function SqlNextPage() {
                   </div>
                 </Alert>
               )}
-              {filterInputMessage && <Alert variant="info">{filterInputMessage}</Alert>}
+              {filterInputMessage && (
+                <Alert variant="info">
+                  {filterInputMessage}
+                  {handleFixSingleBraces && (
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="secondary"
+                      className="mt-2 block"
+                      onClick={handleFixSingleBraces}
+                    >
+                      Bytt {'{navn}'} til {'{{navn}}'}
+                    </Button>
+                  )}
+                </Alert>
+              )}
               {queryError && (
                 <QueryErrorDisplay
                   error={queryError}

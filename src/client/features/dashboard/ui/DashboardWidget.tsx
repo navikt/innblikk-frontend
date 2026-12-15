@@ -350,7 +350,11 @@ export const DashboardWidget = ({
     () => (chart.sql && !['text', 'title', 'siteimprove'].includes(chart.type) ? getCustomSqlFilters(chart.sql) : []),
     [chart.sql, chart.type],
   )
-  const filterInputMessage = getCustomSqlFilterInputMessage(customFilters, customVariableValues)
+  const filterInputMessage = getCustomSqlFilterInputMessage(
+    customFilters,
+    customVariableValues,
+    chart.sql && !['text', 'title', 'siteimprove'].includes(chart.type) ? chart.sql : undefined,
+  )
   const customFilterDateRange = getDateRangeFromPeriod(
     filters.dateRange,
     filters.customStartDate,

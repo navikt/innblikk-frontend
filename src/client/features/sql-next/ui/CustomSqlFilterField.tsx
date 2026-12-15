@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, TextField, UNSAFE_Combobox } from '@navikt/ds-react'
-import type { CustomSqlFilter } from '../../sql/utils/customSqlFilters'
+import { Alert, Button, Select, TextField, UNSAFE_Combobox } from '@navikt/ds-react'
+import { SQL_FILTER_TYPES } from '../../sql/utils/customSqlFilters'
+import type { CustomSqlFilter, SqlFilterConfig } from '../../sql/utils/customSqlFilters'
 
 interface Props {
   filter: CustomSqlFilter
@@ -8,9 +9,17 @@ interface Props {
   onChange: (value: string) => void
   websiteIds: string[]
   dateRange: { from: Date | undefined; to: Date | undefined }
+  onConfigChange?: (patch: SqlFilterConfig) => void
 }
 
-export default function CustomSqlFilterField({ filter, value, onChange, websiteIds, dateRange }: Props) {
+export default function CustomSqlFilterField({
+  filter,
+  value,
+  onChange,
+  websiteIds,
+  dateRange,
+  onConfigChange,
+}: Props) {
   const [search, setSearch] = useState('')
   const [activated, setActivated] = useState(false)
   const [result, setResult] = useState<{ key: string; events: string[]; error?: string } | null>(null)
@@ -128,14 +137,53 @@ export default function CustomSqlFilterField({ filter, value, onChange, websiteI
             </Alert>
           )}
         </>
-      ) : (
-        <TextField
+      ) : filter.type === 'boolean' ? (
+        <Select
           label={filter.label}
           size="small"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           error={filter.error}
+        >
+          <option value="">Velg</option>
+          <option value="true">Ja</option>
+          <option value="false">Nei</option>
+        </Select>
+      ) : (
+        <TextField
+          label={filter.label}
+          size="small"
+          type={filter.type === 'number' && !filter.multiple ? 'number' : 'text'}
+          description={
+            filter.multiple
+              ? 'Skill flere verdier med komma.'
+              : filter.type === 'date'
+                ? 'Dato som ÅÅÅÅ-MM-DD.'
+                : undefined
+          }
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          error={filter.error}
         />
+      )}
+      {onConfigChange && !filter.error && (
+        <Select
+          label={`Type for ${filter.label}`}
+          hideLabel
+          size="small"
+          className="mt-1"
+          value={filter.type ?? ''}
+          onChange={(event) => {
+            const type = SQL_FILTER_TYPES.find((option) => option === event.target.value)
+            onConfigChange({ type })
+          }}
+        >
+          <option value="">Type: automatisk</option>
+          <option value="text">Type: tekst</option>
+          <option value="number">Type: tall</option>
+          <option value="date">Type: dato</option>
+          <option value="boolean">Type: ja/nei</option>
+        </Select>
       )}
     </div>
   )

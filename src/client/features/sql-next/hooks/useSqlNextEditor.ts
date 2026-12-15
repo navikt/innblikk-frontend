@@ -24,8 +24,11 @@ import {
   getCustomSqlFilters,
   getCustomSqlVariableNames,
   parseCustomSqlFilterValues,
+  upsertSqlFilterDirective,
   withoutSqlComments,
 } from '../../sql/utils/customSqlFilters'
+import type { SqlFilterConfig } from '../../sql/utils/customSqlFilters'
+import { fixSingleBraceVariables } from '../../sql/utils/metabaseTemplate'
 
 export const PREVIEW_ROWS = 1000
 export const MORE_ROWS = 10000
@@ -288,7 +291,7 @@ export const useSqlNextEditor = () => {
     websiteIdsState[0] || websiteIdState || effectiveSelectedWebsite?.id || extractWebsiteId(query) || ''
   const effectiveWebsiteIds = websiteIdsState.length ? websiteIdsState : effectiveWebsiteId ? [effectiveWebsiteId] : []
   const customFilters = useMemo(() => getCustomSqlFilters(query, customVariables), [query, customVariables])
-  const filterInputMessage = getCustomSqlFilterInputMessage(customFilters, customVariableValues)
+  const filterInputMessage = getCustomSqlFilterInputMessage(customFilters, customVariableValues, query)
 
   const getFilterContext = useCallback(
     () => ({
@@ -546,6 +549,13 @@ export const useSqlNextEditor = () => {
     setCustomVariableValues((previous) => ({ ...previous, [name]: value }))
   }
 
+  const handleCustomFilterConfigChange = (name: string, patch: SqlFilterConfig) => {
+    handleQueryChange(upsertSqlFilterDirective(query, name, patch))
+  }
+
+  const singleBraceFix = fixSingleBraceVariables(query)
+  const handleFixSingleBraces = singleBraceFix === query ? null : () => handleQueryChange(singleBraceFix)
+
   const handleWebsiteChange = (website: Website | null) => {
     setSelectedWebsite(website)
     setWebsiteIdState(website?.id || '')
@@ -730,6 +740,8 @@ export const useSqlNextEditor = () => {
     setUrlPath,
     setCustomVariableValues,
     handleCustomVariableChange,
+    handleCustomFilterConfigChange,
+    handleFixSingleBraces,
     handleQueryChange,
     handleWebsiteChange,
     handleWebsiteIdsChange,
