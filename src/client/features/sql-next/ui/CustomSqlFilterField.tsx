@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, DatePicker, Select, TextField, UNSAFE_Combobox, useDatepicker } from '@navikt/ds-react'
 import { format, isValid, parseISO } from 'date-fns'
 import { splitMultipleValues } from '../../sql/utils/customSqlFilters'
@@ -24,6 +24,62 @@ function DateValueField({
     <DatePicker {...datepickerProps} strategy="fixed">
       <DatePicker.Input {...inputProps} label={label} size="small" error={error} />
     </DatePicker>
+  )
+}
+
+const DRAFT_DELAY_MS = 250
+
+/**
+ * Keeps keystrokes local and reports the value after a short pause (or on blur), so typing doesn't
+ * re-render the whole page on every character.
+ */
+function DraftTextField({
+  label,
+  type,
+  value,
+  onChange,
+  error,
+}: {
+  label: string
+  type: 'text' | 'number'
+  value: string
+  onChange: (value: string) => void
+  error?: string
+}) {
+  const [draft, setDraft] = useState(value)
+  const [reported, setReported] = useState(value)
+  const timerRef = useRef<number | undefined>(undefined)
+  const onChangeRef = useRef(onChange)
+  useEffect(() => {
+    onChangeRef.current = onChange
+  })
+  useEffect(() => () => window.clearTimeout(timerRef.current), [])
+  if (value !== reported) {
+    // Changed from outside (cleared, restored from URL): show it.
+    setReported(value)
+    setDraft(value)
+  }
+  const report = (next: string) => {
+    window.clearTimeout(timerRef.current)
+    if (next === reported) return
+    setReported(next)
+    onChangeRef.current(next)
+  }
+  return (
+    <TextField
+      label={label}
+      size="small"
+      type={type}
+      value={draft}
+      onChange={(event) => {
+        const next = event.target.value
+        setDraft(next)
+        window.clearTimeout(timerRef.current)
+        timerRef.current = window.setTimeout(() => report(next), DRAFT_DELAY_MS)
+      }}
+      onBlur={() => report(draft)}
+      error={error}
+    />
   )
 }
 
@@ -182,12 +238,11 @@ export default function CustomSqlFilterField({ filter, value, onChange, websiteI
           ))}
         </Select>
       ) : (
-        <TextField
+        <DraftTextField
           label={filter.label}
-          size="small"
           type={filter.type === 'number' ? 'number' : 'text'}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={onChange}
           error={fieldError}
         />
       )}

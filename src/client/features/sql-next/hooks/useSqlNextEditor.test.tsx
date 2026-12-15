@@ -62,6 +62,18 @@ describe('SQL editor actions', () => {
     }
   })
 
+  it('offers deleted @filter lines back and restores them when formatting', () => {
+    const { result } = renderHook(() => useSqlNextEditor(), {
+      wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
+    })
+    act(() => result.current.handleQueryChange('-- @filter a {"label":"A"}\nSELECT {{a}}'))
+    act(() => result.current.handleEditorChange('SELECT {{a}}'))
+    expect(result.current.missingDirectives).toEqual(['-- @filter a {"label":"A"}'])
+    act(() => result.current.formatSQL())
+    expect(result.current.query).toMatch(/^-- @filter a \{"label":"A"\}\n/)
+    expect(result.current.missingDirectives).toEqual([])
+  })
+
   it('restores dashboard filter values while retaining editable placeholders and labels', async () => {
     const sql = '-- @filter event {"label":"Hendelse"}\nSELECT event_name FROM events WHERE event_name = {{event}}'
     const path = `/sql?${new URLSearchParams({ sql, filterValues: JSON.stringify({ event: 'paid' }) })}`

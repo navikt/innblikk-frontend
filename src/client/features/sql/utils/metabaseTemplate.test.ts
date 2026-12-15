@@ -1,4 +1,5 @@
 import {
+  getTemplateIssueDetails,
   classifyTemplateVariable,
   fixSingleBraceVariables,
   getTemplateIssues,
@@ -60,6 +61,18 @@ describe('Metabase template syntax', () => {
 
   it('ignores braces in strings and comments', () => {
     expect(getTemplateIssues(`SELECT '{a}', JSON_VALUE(x, '$.{b}') -- {c}\nWHERE {{d}}`)).toEqual([])
+  })
+
+  it('offers one-click fixes that rewrite only the reported spot', () => {
+    const fixes = (sql: string) => getTemplateIssueDetails(sql).map((issue) => issue.fix)
+    expect(fixes("WHERE a = {x} AND b LIKE '%{{y}}%' AND c = '{{z}}'")).toEqual([
+      { label: 'Bruk CONCAT', sql: "WHERE a = {x} AND b LIKE CONCAT('%', {{y}}, '%') AND c = '{{z}}'" },
+      { label: 'Bytt til {{z}}', sql: "WHERE a = {x} AND b LIKE '%{{y}}%' AND c = {{z}}" },
+      { label: 'Bytt til {{x}}', sql: "WHERE a = {{x}} AND b LIKE '%{{y}}%' AND c = '{{z}}'" },
+    ])
+    expect(fixes('SELECT *\nFROM t\n[[AND {{a}}]]\nWHERE x = 1\nORDER BY 1')).toEqual([
+      { label: 'Flytt under WHERE', sql: 'SELECT *\nFROM t\nWHERE x = 1\n  [[AND {{a}}]]\nORDER BY 1' },
+    ])
   })
 
   it('suggests CONCAT for variables inside string literals', () => {

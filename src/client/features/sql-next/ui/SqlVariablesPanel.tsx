@@ -1,10 +1,11 @@
 import { Alert, BodyShort, Button, Heading, Select, Switch, Tag, TextField, UNSAFE_Combobox } from '@navikt/ds-react'
 import { getBigQueryTables } from '../model/schemaAndSnippets'
+import TemplateIssueList from './TemplateIssueList'
 import {
   SQL_FILTER_TYPES,
   getFilterPreset,
   getLinkedFieldFilters,
-  getSqlTemplateIssues,
+  getSqlTemplateIssueDetails,
 } from '../../sql/utils/customSqlFilters'
 import type { CustomSqlFilter, SqlFilterConfig } from '../../sql/utils/customSqlFilters'
 
@@ -14,6 +15,7 @@ interface Props {
   filters: CustomSqlFilter[]
   onConfigChange: (name: string, patch: SqlFilterConfig) => void
   onFixSingleBraces: (() => void) | null
+  onApplyFix: (sql: string) => void
 }
 
 const KIND_LABELS: Partial<Record<NonNullable<CustomSqlFilter['kind']>, string>> = {
@@ -36,8 +38,16 @@ const PRESET_LABELS = {
   url_path: 'sidestien',
 }
 
-export default function SqlVariablesPanel({ projectId, query, filters, onConfigChange, onFixSingleBraces }: Props) {
-  const issues = getSqlTemplateIssues(query)
+export default function SqlVariablesPanel({
+  projectId,
+  query,
+  filters,
+  onConfigChange,
+  onFixSingleBraces,
+  onApplyFix,
+}: Props) {
+  const issues = getSqlTemplateIssueDetails(query)
+  const singleBraceCount = issues.filter((issue) => issue.message.includes('ikke gyldig Metabase-syntaks')).length
   const linked = getLinkedFieldFilters(query)
   if (!filters.length && !issues.length && !linked.length) return null
   const columns = [
@@ -52,14 +62,10 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
     <div className="flex flex-col gap-4">
       {issues.length > 0 && (
         <Alert variant="warning" size="small">
-          <ul className="list-disc pl-4">
-            {issues.map((issue) => (
-              <li key={issue}>{issue}</li>
-            ))}
-          </ul>
-          {onFixSingleBraces && (
+          <TemplateIssueList issues={issues} onApplyFix={onApplyFix} />
+          {onFixSingleBraces && singleBraceCount > 1 && (
             <Button type="button" size="small" variant="secondary" className="mt-2" onClick={onFixSingleBraces}>
-              Bytt {'{navn}'} til {'{{navn}}'}
+              Bytt alle {'{navn}'} til {'{{navn}}'}
             </Button>
           )}
         </Alert>

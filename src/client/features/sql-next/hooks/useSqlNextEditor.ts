@@ -24,6 +24,9 @@ import {
   getCustomSqlFilters,
   getCustomSqlVariableNames,
   getLinkedFieldFilters,
+  getMissingFilterDirectives,
+  getRemovedFilterDirectives,
+  restoreFilterDirectives,
   parseCustomSqlFilterValues,
   upsertSqlFilterDirective,
   withoutSqlComments,
@@ -141,11 +144,23 @@ export const useSqlNextEditor = () => {
   })
 
   const [query, setQuery] = useState<string>(getInitialQuery)
+  // Bumped for every change that didn't come from typing, so the editor knows to take the new text.
+  const [externalRevision, setExternalRevision] = useState(0)
+  const replaceQuery = (next: string | ((previous: string) => string)) => {
+    setQuery(next)
+    setExternalRevision((revision) => revision + 1)
+  }
   // While the user types, derived UI (filter fields, hints) keeps the last settled query so the
   // page doesn't reflow on every keystroke. Programmatic changes settle immediately.
   const [typingSnapshot, setTypingSnapshot] = useState<string | null>(null)
   const settleTimerRef = useRef<number | undefined>(undefined)
   const settledQuery = typingSnapshot ?? query
+  // `-- @filter` lines the user deleted while typing; offered back until restored or dismissed.
+  const [removedDirectives, setRemovedDirectives] = useState<string[]>([])
+  const missingDirectives = useMemo(
+    () => getMissingFilterDirectives(query, removedDirectives),
+    [query, removedDirectives],
+  )
   useEffect(() => () => window.clearTimeout(settleTimerRef.current), [])
   useEffect(() => {
     try {
@@ -354,11 +369,22 @@ export const useSqlNextEditor = () => {
       })
   }, [])
 
+  /** Puts back `-- @filter` lines deleted while typing, so formatting or running keeps the settings. */
+  const takeQueryWithDirectives = () => {
+    const missing = getMissingFilterDirectives(query, removedDirectives)
+    if (!missing.length) return query
+    const restored = restoreFilterDirectives(query, missing)
+    handleQueryChange(restored)
+    setRemovedDirectives([])
+    return restored
+  }
+
   const formatSQL = () => {
+    const sql = takeQueryWithDirectives()
     try {
-      const { sanitized, placeholders } = sanitizePlaceholders(query)
+      const { sanitized, placeholders } = sanitizePlaceholders(sql)
       const formatted = sqlFormatter.format(sanitized)
-      setQuery(restorePlaceholders(formatted, placeholders))
+      replaceQuery(restorePlaceholders(formatted, placeholders))
       setValidateError(null)
     } catch {
       setValidateError('Kunne ikke formatere SQL. Sjekk om den er gyldig.')
@@ -366,21 +392,22 @@ export const useSqlNextEditor = () => {
   }
 
   const validateSQL = async () => {
+    const sql = takeQueryWithDirectives()
     setError(null)
     setValidationRequested(true)
     setValidateError(null)
     setEstimate(null)
     setDryRunError(null)
-    if (!query.trim() || incompleteQueryMessage || filterInputMessage) return
+    if (!sql.trim() || incompleteQueryMessage || filterInputMessage) return
     const reqId = ++dryRunRequestIdRef.current
     setEstimating(true)
     try {
-      const processedSql = prepareQuery(query)
+      const processedSql = prepareQuery(sql)
       setLastProcessedSql(processedSql)
       const data = await estimateQueryCost(processedSql)
       if (dryRunRequestIdRef.current === reqId) {
         setEstimate(data)
-        lastValidQueryRef.current = query
+        lastValidQueryRef.current = sql
       }
     } catch (err: unknown) {
       if (dryRunRequestIdRef.current === reqId) {
@@ -416,6 +443,7 @@ export const useSqlNextEditor = () => {
   }
 
   const executeQuery = async () => {
+    const sql = takeQueryWithDirectives()
     setValidationRequested(true)
     if (filterInputMessage) {
       setError(null)
@@ -431,23 +459,23 @@ export const useSqlNextEditor = () => {
     setEstimating(false)
 
     try {
-      const processedSql = prepareQuery(query)
+      const processedSql = prepareQuery(sql)
       setLastProcessedSql(processedSql)
 
       const estimateData = await estimateQueryCost(processedSql)
       setEstimate(estimateData)
-      lastValidQueryRef.current = query
+      lastValidQueryRef.current = sql
 
       const gb = Number(estimateData.totalBytesProcessedGB ?? 0)
       if (gb >= 50) {
         setPendingQueryEstimate(estimateData)
-        setPendingQuery({ sql: processedSql, source: query })
+        setPendingQuery({ sql: processedSql, source: sql })
         setShowConfirmModal(true)
         setLoading(false)
         return
       }
 
-      await runPreparedQuery(processedSql, query)
+      await runPreparedQuery(processedSql, sql)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Noe gikk galt under kjøring av spørringen'
       setError(message)
@@ -493,10 +521,13 @@ export const useSqlNextEditor = () => {
   const handleQueryChange = (val: string) => {
     window.clearTimeout(settleTimerRef.current)
     setTypingSnapshot(null)
+    setExternalRevision((revision) => revision + 1)
     resetQueryState(val)
   }
 
   const handleEditorChange = (val: string) => {
+    const removed = getRemovedFilterDirectives(query, val)
+    if (removed.length) setRemovedDirectives((previous) => [...new Set([...previous, ...removed])])
     setTypingSnapshot((snapshot) => snapshot ?? query)
     window.clearTimeout(settleTimerRef.current)
     settleTimerRef.current = window.setTimeout(() => setTypingSnapshot(null), TYPING_SETTLE_MS)
@@ -516,6 +547,12 @@ export const useSqlNextEditor = () => {
       updateUrlParams({ sql: null, sqlStorageKey: null })
     }
   }
+
+  const restoreRemovedDirectives = () => {
+    handleQueryChange(restoreFilterDirectives(query, getMissingFilterDirectives(query, removedDirectives)))
+    setRemovedDirectives([])
+  }
+  const dismissRemovedDirectives = () => setRemovedDirectives([])
 
   const handleCustomVariableChange = (name: string, value: string) => {
     setCustomVariableValues((previous) => ({ ...previous, [name]: value }))
@@ -555,7 +592,7 @@ export const useSqlNextEditor = () => {
 
   const handleUpgradeTables = () => {
     const newQuery = rewriteRawUmamiTablesToViews(query)
-    setQuery(newQuery)
+    replaceQuery(newQuery)
   }
 
   const handleAddDateFilter = () => {
@@ -567,7 +604,7 @@ export const useSqlNextEditor = () => {
     const before = query.slice(0, insertionOffset).trimEnd()
     const after = query.slice(insertionOffset)
     const websiteFilter = /\bWHERE\b/i.test(getSqlCode(before)) ? '' : "\nWHERE website_id = '{{website_id}}'"
-    setQuery(`${before}${websiteFilter}\n[[AND {{created_at}}]]\n${after}`)
+    replaceQuery(`${before}${websiteFilter}\n[[AND {{created_at}}]]\n${after}`)
     setError(null)
     setDryRunError(null)
   }
@@ -588,7 +625,7 @@ export const useSqlNextEditor = () => {
   }
 
   const handleAddWebsiteFilter = () => {
-    setQuery((prev) => {
+    replaceQuery((prev) => {
       const nextQuery = ensureWebsitePlaceholder(prev)
       return nextQuery === prev ? prev : `${nextQuery.trimEnd()}\n`
     })
@@ -717,6 +754,10 @@ export const useSqlNextEditor = () => {
     handleQueryChange,
     handleEditorChange,
     settledQuery,
+    externalRevision,
+    missingDirectives,
+    restoreRemovedDirectives,
+    dismissRemovedDirectives,
     handleWebsiteChange,
     handleWebsiteIdsChange,
     handleUpgradeTables,

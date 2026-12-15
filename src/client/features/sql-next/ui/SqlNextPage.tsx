@@ -13,8 +13,9 @@ import { MORE_ROWS, useSqlNextEditor } from '../hooks/useSqlNextEditor'
 import type { MonacoEditorInstance } from '../model/types'
 import ErDiagramAccordion from './ErDiagramAccordion.tsx'
 import SqlVariablesPanel from './SqlVariablesPanel'
+import TemplateIssueList from './TemplateIssueList'
 import { addSelectAll } from '../model/sqlCode'
-import { getLinkedFieldFilters, getSqlTemplateIssues } from '../../sql/utils/customSqlFilters'
+import { getLinkedFieldFilters, getSqlTemplateIssueDetails } from '../../sql/utils/customSqlFilters'
 import SqlBuilderPanel from './SqlBuilderPanel'
 import JoinQueryDialog, { type JoinTableId } from './JoinQueryDialog'
 import GroupQueryDialog from './GroupQueryDialog'
@@ -93,6 +94,10 @@ export default function SqlNextPage() {
     handleQueryChange,
     handleEditorChange,
     settledQuery,
+    externalRevision,
+    missingDirectives,
+    restoreRemovedDirectives,
+    dismissRemovedDirectives,
     handleWebsiteIdsChange,
     handleUpgradeTables,
     handleAddDateFilter,
@@ -117,7 +122,12 @@ export default function SqlNextPage() {
 
   const queryError = filterInputMessage ? null : (error ?? dryRunError)
   const showWebsiteFilter = hasWebsiteIdPlaceholder || hasNettsidePlaceholder
-  const templateIssues = getSqlTemplateIssues(settledQuery)
+  const templateIssueDetails = getSqlTemplateIssueDetails(settledQuery)
+  const templateIssues = templateIssueDetails.map((issue) => issue.message)
+  const blockingIssues = [
+    ...templateIssueDetails,
+    ...customFilters.flatMap((filter) => (filter.error ? [{ message: filter.error }] : [])),
+  ]
   const linkedFilterCount = getLinkedFieldFilters(settledQuery).length
   const needsVariableSetup = templateIssues.length > 0 || customFilters.some((filter) => filter.error)
   const [variablesOpen, setVariablesOpen] = useState(false)
@@ -266,6 +276,7 @@ export default function SqlNextPage() {
                     filters={customFilters}
                     onConfigChange={handleCustomFilterConfigChange}
                     onFixSingleBraces={handleFixSingleBraces}
+                    onApplyFix={handleQueryChange}
                   />
                 </section>
                 <aside
@@ -327,7 +338,25 @@ export default function SqlNextPage() {
 
           {/* Side-by-side Builder + Results */}
           <div className="flex flex-col gap-4">
-            <div className="min-w-0">
+            <div className="min-w-0 flex flex-col gap-3">
+              {missingDirectives.length > 0 && (
+                <Alert variant="warning" size="small">
+                  <BodyShort size="small" spacing>
+                    Du slettet <code>-- @filter</code>-linjene for{' '}
+                    {missingDirectives.map((line) => `{{${/@filter\s+(\w+)/.exec(line)?.[1] ?? ''}}}`).join(', ')}. Der
+                    ligger etikett, type og valg for variablene. Vil du legge dem tilbake? Velger du ikke, legges de
+                    tilbake når du formaterer eller kjører spørringen.
+                  </BodyShort>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="xsmall" variant="secondary" onClick={restoreRemovedDirectives}>
+                      Legg tilbake
+                    </Button>
+                    <Button type="button" size="xsmall" variant="tertiary" onClick={dismissRemovedDirectives}>
+                      Nei, slett dem
+                    </Button>
+                  </div>
+                </Alert>
+              )}
               <SqlBuilderPanel
                 projectId={projectId}
                 selectedWebsiteId={selectedWebsite?.id || websiteId}
@@ -346,6 +375,7 @@ export default function SqlNextPage() {
                 isMissingPartitionFilter={isMissingPartitionFilter}
                 onQueryChange={handleQueryChange}
                 onEditorChange={handleEditorChange}
+                externalRevision={externalRevision}
                 onUpgradeTables={handleUpgradeTables}
                 onAddDateFilter={handleAddDateFilter}
                 onAddWebsiteFilter={handleAddWebsiteFilter}
@@ -443,7 +473,25 @@ export default function SqlNextPage() {
                   </div>
                 </Alert>
               )}
-              {filterInputMessage && <Alert variant="info">{filterInputMessage}</Alert>}
+              {filterInputMessage &&
+                (blockingIssues.length > 0 ? (
+                  <Alert variant="warning">
+                    <BodyShort spacing>Rett dette før spørringen kan kjøres:</BodyShort>
+                    <TemplateIssueList issues={blockingIssues} onApplyFix={handleQueryChange} />
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="secondary"
+                      className="mt-3"
+                      icon={<CogIcon aria-hidden />}
+                      onClick={() => setVariablesOpen(true)}
+                    >
+                      Sett opp variabler
+                    </Button>
+                  </Alert>
+                ) : (
+                  <Alert variant="info">{filterInputMessage}</Alert>
+                ))}
               {queryError && (
                 <QueryErrorDisplay
                   error={queryError}

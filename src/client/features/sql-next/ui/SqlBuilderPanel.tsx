@@ -59,6 +59,8 @@ interface SqlBuilderPanelProps {
   onQueryChange: (value: string) => void
   /** Keystrokes in the editor; defaults to onQueryChange. */
   onEditorChange?: (value: string) => void
+  /** Changes when the query was replaced from outside the editor (format, fixes, restore). */
+  externalRevision?: number
   onUpgradeTables: () => void
   onAddDateFilter: () => void
   onAddWebsiteFilter: () => void
@@ -97,6 +99,7 @@ export default function SqlBuilderPanel({
   isMissingPartitionFilter,
   onQueryChange,
   onEditorChange,
+  externalRevision,
   onUpgradeTables,
   onOpenFilters,
   onShare,
@@ -112,17 +115,18 @@ export default function SqlBuilderPanel({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mountedEditorRef = useRef<Parameters<OnMount>[0] | null>(null)
   // The editor is uncontrolled: syncing `value` back on every render lets a slow render overwrite
-  // newer keystrokes and jump the cursor. Only push changes that didn't come from typing.
-  const typedValuesRef = useRef<string[]>([])
+  // newer keystrokes and jump the cursor. Only changes made outside the editor are pushed in.
+  const appliedRevisionRef = useRef(externalRevision)
   useEffect(() => {
+    if (appliedRevisionRef.current === externalRevision) return
+    appliedRevisionRef.current = externalRevision
     const editor = mountedEditorRef.current
     const model = editor?.getModel()
-    if (!editor || !model || model.getValue() === query || typedValuesRef.current.includes(query)) return
-    typedValuesRef.current = []
+    if (!editor || !model || model.getValue() === query) return
     editor.pushUndoStop()
     editor.executeEdits('external', [{ range: model.getFullModelRange(), text: query }])
     editor.pushUndoStop()
-  }, [query])
+  }, [externalRevision, query])
   const websiteIds = selectedWebsiteIds ?? (selectedWebsiteId ? [selectedWebsiteId] : [])
   const filters = hasSqlFilters(query)
   const websiteIdsRef = useRef(websiteIds)
@@ -339,11 +343,7 @@ export default function SqlBuilderPanel({
             height="100%"
             defaultLanguage="sql"
             defaultValue={query}
-            onChange={(value) => {
-              const next = value || ''
-              typedValuesRef.current = [...typedValuesRef.current.slice(-49), next]
-              ;(onEditorChange ?? onQueryChange)(next)
-            }}
+            onChange={(value) => (onEditorChange ?? onQueryChange)(value || '')}
             onMount={(editor, monaco) => {
               mountedEditorRef.current = editor
               editorInstanceRef.current = editor as unknown as MonacoEditorInstance
