@@ -62,6 +62,20 @@ describe('Metabase template syntax', () => {
     expect(getTemplateIssues(`SELECT '{a}', JSON_VALUE(x, '$.{b}') -- {c}\nWHERE {{d}}`)).toEqual([])
   })
 
+  it('suggests CONCAT for variables inside string literals', () => {
+    expect(getTemplateIssues("WHERE a = 'x' [[AND session_id LIKE '%{{other}}%']]")).toEqual([
+      "'%{{other}}%' setter verdien inn med egne anførselstegn, så resultatet blir ugyldig. Bygg teksten med CONCAT('%', {{other}}, '%') i stedet.",
+    ])
+    expect(
+      getTemplateIssues(
+        "WHERE website_id = '{{website_id}}' AND a = '{{x}}' AND p LIKE '%{{url_sti}}%' AND b = '-- {{y}}'",
+      ),
+    ).toEqual([
+      "Fjern anførselstegnene rundt '{{x}}'. Innblikk legger dem til selv, som i Metabase.",
+      "'-- {{y}}' setter verdien inn med egne anførselstegn, så resultatet blir ugyldig. Bygg teksten med CONCAT('-- ', {{y}}) i stedet.",
+    ])
+  })
+
   it('fixes single-brace variables only in code', () => {
     expect(fixSingleBraceVariables("WHERE a = {x} AND b = '{y}' AND c = {{z}}")).toBe(
       "WHERE a = {{x}} AND b = '{y}' AND c = {{z}}",

@@ -1,4 +1,4 @@
-import { Alert, BodyShort, Button, Select, Switch, Tag, TextField, UNSAFE_Combobox } from '@navikt/ds-react'
+import { Alert, BodyShort, Button, Heading, Select, Switch, Tag, TextField, UNSAFE_Combobox } from '@navikt/ds-react'
 import { getBigQueryTables } from '../model/schemaAndSnippets'
 import {
   SQL_FILTER_TYPES,
@@ -64,15 +64,22 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
           )}
         </Alert>
       )}
-      <div className="flex flex-col divide-y divide-[var(--ax-border-neutral-subtle)]">
+      <div className="flex flex-col gap-3">
         {filters.map((filter) => {
           const unsupported = filter.kind === 'time-grouping' || filter.kind === 'table'
           const suggestedColumn = columns.includes(filter.name.toLowerCase()) ? filter.name.toLowerCase() : undefined
           const preset = getFilterPreset(filter.column)
           return (
-            <div key={filter.name} className="flex flex-col gap-2 py-4 first:pt-0">
+            <section
+              key={filter.name}
+              className="flex flex-col gap-4 rounded-lg border border-[var(--ax-border-neutral-subtle)] p-4"
+              aria-label={filter.label}
+            >
               <div className="flex flex-wrap items-center gap-2">
-                <code>{`{{${filter.name}}}`}</code>
+                <Heading level="3" size="xsmall">
+                  {filter.label}
+                </Heading>
+                <code className="text-sm text-[var(--ax-text-subtle)]">{`{{${filter.name}}}`}</code>
                 {filter.kind && (
                   <Tag size="xsmall" variant={unsupported ? 'warning' : 'info'}>
                     {KIND_LABELS[filter.kind]}
@@ -87,7 +94,7 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
               {unsupported ? (
                 <BodyShort size="small">{filter.error}</BodyShort>
               ) : (
-                <>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <TextField
                     key={`${filter.name}:${filter.label}`}
                     label="Etikett"
@@ -99,10 +106,10 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
                     }}
                   />
                   {filter.kind === 'field-filter' && (
-                    <>
+                    <div className="sm:col-span-2 flex flex-col gap-2">
                       <UNSAFE_Combobox
                         label="Kolonne"
-                        description="Hvilken kolonne filteret gjelder. Bruk tabellalias ved behov, f.eks. e.created_at."
+                        description="Hvilken kolonne variabelen filtrerer på. Bruk tabellalias ved behov, f.eks. e.created_at."
                         size="small"
                         options={columns}
                         selectedOptions={filter.column ? [filter.column] : []}
@@ -132,7 +139,7 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
                           Styr med {PRESET_LABELS[preset]} øverst på siden
                         </Switch>
                       )}
-                    </>
+                    </div>
                   )}
                   <>
                     <Select
@@ -154,12 +161,13 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
                     </Select>
                     {filter.type === 'select' && (
                       <UNSAFE_Combobox
+                        className="sm:col-span-2"
                         label="Valg i listen"
                         description="Skriv et valg og trykk Enter. Trykk på et valg for å fjerne det."
                         size="small"
                         isMultiSelect
                         allowNewValues
-                        options={filter.options ?? []}
+                        options={[]}
                         selectedOptions={filter.options ?? []}
                         onToggleSelected={(option, selected) => {
                           const current = (filter.options ?? []).filter((item) => item !== option)
@@ -169,6 +177,7 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
                       />
                     )}
                     <Switch
+                      className="sm:col-span-2"
                       size="small"
                       checked={Boolean(filter.multiple)}
                       onChange={(event) => onConfigChange(filter.name, { multiple: event.target.checked })}
@@ -177,19 +186,26 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
                     </Switch>
                   </>
                   {filter.error && filter.kind !== 'field-filter' && (
-                    <BodyShort size="small" className="text-[var(--ax-text-danger)]">
+                    <BodyShort size="small" className="sm:col-span-2 text-[var(--ax-text-danger)]">
                       {filter.error}
                     </BodyShort>
                   )}
-                </>
+                </div>
               )}
-            </div>
+            </section>
           )
         })}
         {linked.map((filter) => (
-          <div key={filter.name} className="flex flex-col gap-2 py-4 first:pt-0">
+          <section
+            key={filter.name}
+            className="flex flex-col gap-4 rounded-lg border border-[var(--ax-border-neutral-subtle)] p-4"
+            aria-label={filter.label}
+          >
             <div className="flex flex-wrap items-center gap-2">
-              <code>{`{{${filter.name}}}`}</code>
+              <Heading level="3" size="xsmall">
+                {filter.label}
+              </Heading>
+              <code className="text-sm text-[var(--ax-text-subtle)]">{`{{${filter.name}}}`}</code>
               <Tag size="xsmall" variant="success">
                 Koblet til siden
               </Tag>
@@ -200,7 +216,7 @@ export default function SqlVariablesPanel({ projectId, query, filters, onConfigC
             <Switch size="small" checked onChange={() => onConfigChange(filter.name, { linked: undefined })}>
               Styr med {PRESET_LABELS[filter.preset]} øverst på siden
             </Switch>
-          </div>
+          </section>
         ))}
       </div>
     </div>

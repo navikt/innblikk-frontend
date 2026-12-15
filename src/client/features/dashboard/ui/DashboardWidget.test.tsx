@@ -426,4 +426,20 @@ describe('dashboard custom SQL filters', () => {
     expect(screen.queryByText('unfiltered')).not.toBeInTheDocument()
     expect(executeBigQuery).not.toHaveBeenCalled()
   })
+
+  it('hides variables linked to a dashboard filter and uses its value', async () => {
+    render(
+      <DashboardWidget
+        chart={chart}
+        websiteId="website-1"
+        filters={filters}
+        linkedVariables={{ event: { value: 'paid', filterLabel: 'Hendelse på dashboard' } }}
+      />,
+    )
+    expect(screen.queryByRole('combobox', { name: 'Hendelse' })).not.toBeInTheDocument()
+    expect(screen.getByText('Hendelse på dashboard')).toBeVisible()
+    await waitFor(() =>
+      expect(executeBigQuery).toHaveBeenCalledWith(expect.stringContaining("event_name = 'paid'"), 'Dashboard'),
+    )
+  })
 })

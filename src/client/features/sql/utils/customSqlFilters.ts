@@ -248,7 +248,7 @@ export const parseCustomSqlFilterValues = (value: string | null): Record<string,
       Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
     )
   } catch {
-    console.warn('Ugyldige filterverdier i SQL-lenken. Fyll ut filtrene på nytt.')
+    console.warn('Ugyldige variabelverdier i SQL-lenken. Fyll ut variablene på nytt.')
     return {}
   }
 }

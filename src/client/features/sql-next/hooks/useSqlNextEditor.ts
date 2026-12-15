@@ -36,6 +36,7 @@ export const MORE_ROWS = 10000
 
 const sqlPrefillCache = new Map<string, string>()
 const SQL_DRAFT_KEY = 'innblikk-sql-editor-draft'
+const TYPING_SETTLE_MS = 400
 
 const getDraftSource = () => {
   const params = new URLSearchParams(window.location.search)
@@ -140,6 +141,12 @@ export const useSqlNextEditor = () => {
   })
 
   const [query, setQuery] = useState<string>(getInitialQuery)
+  // While the user types, derived UI (filter fields, hints) keeps the last settled query so the
+  // page doesn't reflow on every keystroke. Programmatic changes settle immediately.
+  const [typingSnapshot, setTypingSnapshot] = useState<string | null>(null)
+  const settleTimerRef = useRef<number | undefined>(undefined)
+  const settledQuery = typingSnapshot ?? query
+  useEffect(() => () => window.clearTimeout(settleTimerRef.current), [])
   useEffect(() => {
     try {
       if (!query.trim() || isInitialSqlQuery(query, getGcpProjectId())) window.sessionStorage.removeItem(SQL_DRAFT_KEY)
@@ -171,7 +178,7 @@ export const useSqlNextEditor = () => {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [])
 
-  // Derived flags from query
+  // Derived flags from the settled query
   const {
     hasMetabaseDateFilter,
     hasUrlPathFilter,
@@ -186,7 +193,7 @@ export const useSqlNextEditor = () => {
     isSelectStarOnBigTable,
     isMissingPartitionFilter,
   } = useMemo(() => {
-    if (!query.trim()) {
+    if (!settledQuery.trim()) {
       return {
         hasMetabaseDateFilter: false,
         hasUrlPathFilter: false,
@@ -205,10 +212,10 @@ export const useSqlNextEditor = () => {
 
     const datePattern = /\[\[\s*AND\s*\{\{created_at\}\}\s*\]\]/i
     const explicitCreatedAt = /\bcreated_at\b/i
-    const metabaseDate = datePattern.test(query) || explicitCreatedAt.test(query)
+    const metabaseDate = datePattern.test(settledQuery) || explicitCreatedAt.test(settledQuery)
 
-    const queriesPartitionedTable = /umami_views\.(event|session|event_data)/i.test(query)
-    const selectStar = /SELECT\s+\*/i.test(query) && queriesPartitionedTable
+    const queriesPartitionedTable = /umami_views\.(event|session|event_data)/i.test(settledQuery)
+    const selectStar = /SELECT\s+\*/i.test(settledQuery) && queriesPartitionedTable
     const missingPartition = queriesPartitionedTable && !metabaseDate
 
     const urlPathPattern = /\[\[\s*\{\{url_sti\}\}\s*--\s*\]\]\s*'\/'/i
@@ -217,11 +224,11 @@ export const useSqlNextEditor = () => {
     const andUrlPathPattern2 = /\[\[\s*AND\s*\{\{url_path\}\}\s*\]\]/i
     const directUrlPathPattern = /\{\{\s*url_(?:sti|path)\s*\}\}/i
     const urlPathInSpecialPattern =
-      urlPathPattern.test(query) ||
-      andUrlPathPattern.test(query) ||
-      urlPathPattern2.test(query) ||
-      andUrlPathPattern2.test(query) ||
-      directUrlPathPattern.test(query)
+      urlPathPattern.test(settledQuery) ||
+      andUrlPathPattern.test(settledQuery) ||
+      urlPathPattern2.test(settledQuery) ||
+      andUrlPathPattern2.test(settledQuery) ||
+      directUrlPathPattern.test(settledQuery)
 
     const websiteIdPattern = /\{\{\s*website_id\s*\}\}/i
     const nettsidePattern = /\{\{\s*nettside\s*\}\}/i
@@ -233,28 +240,28 @@ export const useSqlNextEditor = () => {
       : alwaysKnownVariables
 
     const allVariablesRegex = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/gi
-    const matches = [...withoutSqlComments(query).matchAll(allVariablesRegex)]
-    const detectedVars = getCustomSqlVariableNames(query, knownVariables)
-    const linkedPresets = new Set(getLinkedFieldFilters(query).map((filter) => filter.preset))
+    const matches = [...withoutSqlComments(settledQuery).matchAll(allVariablesRegex)]
+    const detectedVars = getCustomSqlVariableNames(settledQuery, knownVariables)
+    const linkedPresets = new Set(getLinkedFieldFilters(settledQuery).map((filter) => filter.preset))
 
-    const hasOldEventTable = rawUmamiTableRegExp('public_website_event').test(query)
-    const hasOldSessionTable = rawUmamiTableRegExp('public_session').test(query)
+    const hasOldEventTable = rawUmamiTableRegExp('public_website_event').test(settledQuery)
+    const hasOldSessionTable = rawUmamiTableRegExp('public_session').test(settledQuery)
 
     return {
       hasMetabaseDateFilter: metabaseDate,
       hasUrlPathFilter: urlPathInSpecialPattern || linkedPresets.has('url_path'),
-      hasWebsiteIdPlaceholder: websiteIdPattern.test(query),
-      hasNettsidePlaceholder: nettsidePattern.test(query),
-      hasPeriodPlaceholder: /\{\{\s*created_at\s*\}\}/i.test(query) || linkedPresets.has('period'),
+      hasWebsiteIdPlaceholder: websiteIdPattern.test(settledQuery),
+      hasNettsidePlaceholder: nettsidePattern.test(settledQuery),
+      hasPeriodPlaceholder: /\{\{\s*created_at\s*\}\}/i.test(settledQuery) || linkedPresets.has('period'),
       hasTemplateFields: matches.length > 0,
-      hasHardcodedWebsiteId: hardcodedWebsiteIdPattern.test(query),
+      hasHardcodedWebsiteId: hardcodedWebsiteIdPattern.test(settledQuery),
       customVariables: detectedVars,
       oldTableWarning: hasOldEventTable || hasOldSessionTable,
-      explicitLimit: extractExplicitLimit(query),
+      explicitLimit: extractExplicitLimit(settledQuery),
       isSelectStarOnBigTable: selectStar,
       isMissingPartitionFilter: missingPartition,
     }
-  }, [query])
+  }, [settledQuery])
 
   const isResultLimited = explicitLimit !== null && Boolean(result?.data && result.data.length >= explicitLimit)
   const isHighCost = Boolean(estimate && Number(estimate.totalBytesProcessedGB ?? 0) >= 50)
@@ -291,8 +298,11 @@ export const useSqlNextEditor = () => {
   const effectiveWebsiteId =
     websiteIdsState[0] || websiteIdState || effectiveSelectedWebsite?.id || extractWebsiteId(query) || ''
   const effectiveWebsiteIds = websiteIdsState.length ? websiteIdsState : effectiveWebsiteId ? [effectiveWebsiteId] : []
-  const customFilters = useMemo(() => getCustomSqlFilters(query, customVariables), [query, customVariables])
-  const filterInputMessage = getCustomSqlFilterInputMessage(customFilters, customVariableValues, query)
+  const customFilters = useMemo(
+    () => getCustomSqlFilters(settledQuery, customVariables),
+    [settledQuery, customVariables],
+  )
+  const filterInputMessage = getCustomSqlFilterInputMessage(customFilters, customVariableValues, settledQuery)
 
   const getFilterContext = useCallback(
     () => ({
@@ -481,6 +491,19 @@ export const useSqlNextEditor = () => {
   }
 
   const handleQueryChange = (val: string) => {
+    window.clearTimeout(settleTimerRef.current)
+    setTypingSnapshot(null)
+    resetQueryState(val)
+  }
+
+  const handleEditorChange = (val: string) => {
+    setTypingSnapshot((snapshot) => snapshot ?? query)
+    window.clearTimeout(settleTimerRef.current)
+    settleTimerRef.current = window.setTimeout(() => setTypingSnapshot(null), TYPING_SETTLE_MS)
+    resetQueryState(val)
+  }
+
+  const resetQueryState = (val: string) => {
     dryRunRequestIdRef.current += 1
     setValidationRequested(false)
     setEstimate(null)
@@ -692,6 +715,8 @@ export const useSqlNextEditor = () => {
     handleCustomFilterConfigChange,
     handleFixSingleBraces,
     handleQueryChange,
+    handleEditorChange,
+    settledQuery,
     handleWebsiteChange,
     handleWebsiteIdsChange,
     handleUpgradeTables,

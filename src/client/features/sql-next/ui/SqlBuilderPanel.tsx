@@ -57,6 +57,8 @@ interface SqlBuilderPanelProps {
   isSelectStarOnBigTable: boolean
   isMissingPartitionFilter: boolean
   onQueryChange: (value: string) => void
+  /** Keystrokes in the editor; defaults to onQueryChange. */
+  onEditorChange?: (value: string) => void
   onUpgradeTables: () => void
   onAddDateFilter: () => void
   onAddWebsiteFilter: () => void
@@ -94,6 +96,7 @@ export default function SqlBuilderPanel({
   shareSuccess,
   isMissingPartitionFilter,
   onQueryChange,
+  onEditorChange,
   onUpgradeTables,
   onOpenFilters,
   onShare,
@@ -108,6 +111,18 @@ export default function SqlBuilderPanel({
   const [isDragOver, setIsDragOver] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mountedEditorRef = useRef<Parameters<OnMount>[0] | null>(null)
+  // The editor is uncontrolled: syncing `value` back on every render lets a slow render overwrite
+  // newer keystrokes and jump the cursor. Only push changes that didn't come from typing.
+  const typedValuesRef = useRef<string[]>([])
+  useEffect(() => {
+    const editor = mountedEditorRef.current
+    const model = editor?.getModel()
+    if (!editor || !model || model.getValue() === query || typedValuesRef.current.includes(query)) return
+    typedValuesRef.current = []
+    editor.pushUndoStop()
+    editor.executeEdits('external', [{ range: model.getFullModelRange(), text: query }])
+    editor.pushUndoStop()
+  }, [query])
   const websiteIds = selectedWebsiteIds ?? (selectedWebsiteId ? [selectedWebsiteId] : [])
   const filters = hasSqlFilters(query)
   const websiteIdsRef = useRef(websiteIds)
@@ -323,8 +338,12 @@ export default function SqlBuilderPanel({
           <Editor
             height="100%"
             defaultLanguage="sql"
-            value={query}
-            onChange={(value) => onQueryChange(value || '')}
+            defaultValue={query}
+            onChange={(value) => {
+              const next = value || ''
+              typedValuesRef.current = [...typedValuesRef.current.slice(-49), next]
+              ;(onEditorChange ?? onQueryChange)(next)
+            }}
             onMount={(editor, monaco) => {
               mountedEditorRef.current = editor
               editorInstanceRef.current = editor as unknown as MonacoEditorInstance

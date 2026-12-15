@@ -10,7 +10,8 @@ afterEach(() => {
 
 // Monaco editor — heavy, not needed in unit tests
 vi.mock('@monaco-editor/react', () => ({
-  default: ({ value }: { value: string }) => React.createElement('pre', { 'data-testid': 'monaco-editor' }, value),
+  default: ({ value, defaultValue }: { value?: string; defaultValue?: string }) =>
+    React.createElement('pre', { 'data-testid': 'monaco-editor' }, value ?? defaultValue),
 }))
 
 // ResizeObserver not in jsdom

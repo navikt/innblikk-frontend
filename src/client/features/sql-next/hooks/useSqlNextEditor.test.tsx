@@ -41,6 +41,27 @@ describe('SQL editor actions', () => {
     expect(executeQueryApi).toHaveBeenCalledOnce()
   })
 
+  it('keeps derived variable fields steady while typing and settles after a pause', () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useSqlNextEditor(), {
+        wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
+      })
+      act(() => result.current.handleEditorChange('SELECT 1 FROM t WHERE a = {{a}}'))
+      expect(result.current.query).toContain('{{a}}')
+      expect(result.current.customFilters).toEqual([])
+      act(() => {
+        vi.advanceTimersByTime(400)
+      })
+      expect(result.current.customFilters.map((filter) => filter.name)).toEqual(['a'])
+
+      act(() => result.current.handleQueryChange('SELECT 1 FROM t WHERE b = {{b}}'))
+      expect(result.current.customFilters.map((filter) => filter.name)).toEqual(['b'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('restores dashboard filter values while retaining editable placeholders and labels', async () => {
     const sql = '-- @filter event {"label":"Hendelse"}\nSELECT event_name FROM events WHERE event_name = {{event}}'
     const path = `/sql?${new URLSearchParams({ sql, filterValues: JSON.stringify({ event: 'paid' }) })}`

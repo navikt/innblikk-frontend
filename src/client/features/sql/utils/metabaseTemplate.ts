@@ -26,6 +26,9 @@ const mapCode = (sql: string, transform: (code: string) => string): string => {
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Innblikk's own placeholders are substituted raw, so they may sit inside string literals. */
+const QUOTED_LEGACY_VARIABLES = new Set(['website_id', 'nettside', 'url_sti', 'url_path', 'created_at'])
+
 export const variablePattern = (name: string, flags = 'i') =>
   new RegExp(`\\{\\{\\s*${escapeRegExp(name)}\\s*\\}\\}`, flags)
 
@@ -88,6 +91,22 @@ export const getTemplateIssues = (sql: string): string[] => {
   for (const match of code.matchAll(/\{\{\s*#(\d+)[^}]*\}\}/g)) {
     issues.push(
       `Spørringen viser til et lagret Metabase-spørsmål eller -modell (#${match[1]}). Lim inn SQL-en fra spørsmålet i stedet, for eksempel som en WITH-blokk.`,
+    )
+  }
+  for (const match of code.matchAll(COMMENT_OR_STRING)) {
+    const literal = match[0]
+    const inner = /^'([\s\S]*)'$/.exec(literal)?.[1]
+    const variable = inner && /^([\s\S]*?)\{\{\s*([a-zA-Z_]\w*)\s*\}\}([\s\S]*)$/.exec(inner)
+    if (!variable) continue
+    const [, before, name, after] = variable
+    if (QUOTED_LEGACY_VARIABLES.has(name.toLowerCase())) continue
+    if (!before && !after) {
+      issues.push(`Fjern anførselstegnene rundt ${literal}. Innblikk legger dem til selv, som i Metabase.`)
+      continue
+    }
+    const parts = [before && `'${before}'`, `{{${name}}}`, after && `'${after}'`].filter(Boolean).join(', ')
+    issues.push(
+      `${literal} setter verdien inn med egne anførselstegn, så resultatet blir ugyldig. Bygg teksten med CONCAT(${parts}) i stedet.`,
     )
   }
   const bare = bareCode(sql)
