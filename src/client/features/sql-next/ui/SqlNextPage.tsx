@@ -13,8 +13,9 @@ import { MORE_ROWS, useSqlNextEditor } from '../hooks/useSqlNextEditor'
 import type { MonacoEditorInstance } from '../model/types'
 import ErDiagramAccordion from './ErDiagramAccordion.tsx'
 import SqlVariablesPanel from './SqlVariablesPanel'
+import TemplateIssueList from './TemplateIssueList'
 import { addSelectAll } from '../model/sqlCode'
-import { getLinkedFieldFilters, getSqlTemplateIssues } from '../../sql/utils/customSqlFilters'
+import { getLinkedFieldFilters, getSqlTemplateIssueDetails } from '../../sql/utils/customSqlFilters'
 import SqlBuilderPanel from './SqlBuilderPanel'
 import JoinQueryDialog, { type JoinTableId } from './JoinQueryDialog'
 import GroupQueryDialog from './GroupQueryDialog'
@@ -30,10 +31,12 @@ const JOIN_HINT_DELAY_MS = 1000
 
 const VARIABLE_GUIDE_SQL = `-- @filter dato {"column":"e.created_at","linked":true}
 -- @filter enhet {"label":"Enhet","options":["mobile","desktop"]}
+-- @filter sok {"label":"Søk i sti"}
 SELECT COUNT(*)
 FROM \`umami_views.event\` e
 WHERE {{dato}}
-  [[AND device = {{enhet}}]]`
+  [[AND device = {{enhet}}]]
+  [[AND url_path LIKE CONCAT('%', {{sok}}, '%')]]`
 
 export default function SqlNextPage() {
   const projectId = getGcpProjectId()
@@ -89,6 +92,12 @@ export default function SqlNextPage() {
     handleCustomFilterConfigChange,
     handleFixSingleBraces,
     handleQueryChange,
+    handleEditorChange,
+    settledQuery,
+    externalRevision,
+    missingDirectives,
+    restoreRemovedDirectives,
+    dismissRemovedDirectives,
     handleWebsiteIdsChange,
     handleUpgradeTables,
     handleAddDateFilter,
@@ -113,8 +122,13 @@ export default function SqlNextPage() {
 
   const queryError = filterInputMessage ? null : (error ?? dryRunError)
   const showWebsiteFilter = hasWebsiteIdPlaceholder || hasNettsidePlaceholder
-  const templateIssues = getSqlTemplateIssues(query)
-  const linkedFilterCount = getLinkedFieldFilters(query).length
+  const templateIssueDetails = getSqlTemplateIssueDetails(settledQuery)
+  const templateIssues = templateIssueDetails.map((issue) => issue.message)
+  const blockingIssues = [
+    ...templateIssueDetails,
+    ...customFilters.flatMap((filter) => (filter.error ? [{ message: filter.error }] : [])),
+  ]
+  const linkedFilterCount = getLinkedFieldFilters(settledQuery).length
   const needsVariableSetup = templateIssues.length > 0 || customFilters.some((filter) => filter.error)
   const [variablesOpen, setVariablesOpen] = useState(false)
   const hasVariableSetup = customFilters.length > 0 || templateIssues.length > 0 || linkedFilterCount > 0
@@ -131,18 +145,18 @@ export default function SqlNextPage() {
   const clauseOrderFix = queryError ? getSqlClauseOrderFix(query) : null
   const quoteFix = queryError ? getSqlQuoteFix(query) : null
   const joinSuggestion = queryError ? getSqlJoinSuggestion(query, queryError, projectId) : null
-  const [settledQuery, setSettledQuery] = useState(query)
+  const [joinHintQuery, setJoinHintQuery] = useState(query)
   useEffect(() => {
-    const timer = window.setTimeout(() => setSettledQuery(query), JOIN_HINT_DELAY_MS)
+    const timer = window.setTimeout(() => setJoinHintQuery(query), JOIN_HINT_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [query])
-  const joinHint = getSqlJoinHint(settledQuery, projectId)
+  const joinHint = getSqlJoinHint(joinHintQuery, projectId)
   const showJoinHint = Boolean(joinHint) && !queryError
   const applyJoinHint = () => {
     const current = getSqlJoinHint(query, projectId)
     if (!current) return
     handleQueryChange(current.sql)
-    setSettledQuery(current.sql)
+    setJoinHintQuery(current.sql)
   }
 
   const handleInsertSnippet = (code: string) => {
@@ -248,51 +262,71 @@ export default function SqlNextPage() {
             open={variablesOpen}
             onClose={() => setVariablesOpen(false)}
             header={{ heading: 'Variabler' }}
-            width="medium"
+            width="1440px"
           >
             <Modal.Body>
-              <SqlVariablesPanel
-                projectId={projectId}
-                query={query}
-                filters={customFilters}
-                onConfigChange={handleCustomFilterConfigChange}
-                onFixSingleBraces={handleFixSingleBraces}
-              />
-              <div className="mt-6 border-t border-[var(--ax-border-neutral-subtle)] pt-4">
-                <Heading level="3" size="xsmall" spacing>
-                  Slik skriver du filtre i SQL
-                </Heading>
-                <BodyShort size="small" spacing>
-                  Innblikk støtter variabelsyntaksen fra Metabase, så spørringer kan kopieres mellom dem. Bruk doble
-                  hakeparenteser for valgfrie filtre: når feltet er tomt, utelates hele blokken. Innstillingene over
-                  lagres som <code>-- @filter</code>-kommentarer øverst i SQL-en, så de følger med når du deler
-                  spørringen.
-                </BodyShort>
-                <SnippetBlock language="sql" text={VARIABLE_GUIDE_SQL} />
-                <BodyShort size="small" className="mt-3">
-                  Les mer hos Metabase:{' '}
-                  <Link
-                    href="https://www.metabase.com/docs/latest/questions/native-editor/basic-sql-parameters"
-                    target="_blank"
-                  >
-                    variabler
-                  </Link>
-                  ,{' '}
-                  <Link
-                    href="https://www.metabase.com/docs/latest/questions/native-editor/field-filters"
-                    target="_blank"
-                  >
-                    feltfiltre
-                  </Link>{' '}
-                  og{' '}
-                  <Link
-                    href="https://www.metabase.com/docs/latest/questions/native-editor/optional-variables"
-                    target="_blank"
-                  >
-                    valgfrie blokker
-                  </Link>{' '}
-                  (åpnes i ny fane).
-                </BodyShort>
+              <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start">
+                <section aria-labelledby="sql-variables-heading" className="min-w-0">
+                  <Heading id="sql-variables-heading" level="2" size="small" spacing>
+                    Variabler i spørringen
+                  </Heading>
+                  <SqlVariablesPanel
+                    projectId={projectId}
+                    query={query}
+                    filters={customFilters}
+                    onConfigChange={handleCustomFilterConfigChange}
+                    onFixSingleBraces={handleFixSingleBraces}
+                    onApplyFix={handleQueryChange}
+                  />
+                </section>
+                <aside
+                  aria-labelledby="sql-variables-guide-heading"
+                  className="rounded-lg bg-[var(--ax-bg-neutral-soft)] p-4 lg:sticky lg:top-0"
+                >
+                  <Heading id="sql-variables-guide-heading" level="2" size="xsmall" spacing>
+                    Slik bruker du variabler i SQL
+                  </Heading>
+                  <BodyShort size="small" spacing>
+                    Innblikk bruker variabelsyntaksen fra Metabase, så spørringer kan kopieres mellom dem.
+                  </BodyShort>
+                  <ul className="list-disc pl-5 mb-4 flex flex-col gap-1 text-sm">
+                    <li>
+                      <code>[[ … ]]</code> gjør variabelen valgfri: står feltet tomt, utelates blokken.
+                    </li>
+                    <li>
+                      Tekst får anførselstegn automatisk – skriv <code>{'{{navn}}'}</code> uten. Inni en tekst, som i
+                      LIKE, bruker du <code>CONCAT</code>.
+                    </li>
+                    <li>
+                      Innstillingene lagres som <code>-- @filter</code>-kommentarer i SQL-en og følger med når du deler.
+                    </li>
+                  </ul>
+                  <SnippetBlock language="sql" text={VARIABLE_GUIDE_SQL} wrapLongLines={false} />
+                  <BodyShort size="small" className="mt-3">
+                    Les mer hos Metabase:{' '}
+                    <Link
+                      href="https://www.metabase.com/docs/latest/questions/native-editor/basic-sql-parameters"
+                      target="_blank"
+                    >
+                      variabler
+                    </Link>
+                    ,{' '}
+                    <Link
+                      href="https://www.metabase.com/docs/latest/questions/native-editor/field-filters"
+                      target="_blank"
+                    >
+                      feltfiltre
+                    </Link>{' '}
+                    og{' '}
+                    <Link
+                      href="https://www.metabase.com/docs/latest/questions/native-editor/optional-variables"
+                      target="_blank"
+                    >
+                      valgfrie blokker
+                    </Link>{' '}
+                    (åpnes i ny fane).
+                  </BodyShort>
+                </aside>
               </div>
             </Modal.Body>
             <Modal.Footer>
@@ -304,7 +338,25 @@ export default function SqlNextPage() {
 
           {/* Side-by-side Builder + Results */}
           <div className="flex flex-col gap-4">
-            <div className="min-w-0">
+            <div className="min-w-0 flex flex-col gap-3">
+              {missingDirectives.length > 0 && (
+                <Alert variant="warning" size="small">
+                  <BodyShort size="small" spacing>
+                    Du slettet <code>-- @filter</code>-linjene for{' '}
+                    {missingDirectives.map((line) => `{{${/@filter\s+(\w+)/.exec(line)?.[1] ?? ''}}}`).join(', ')}. Der
+                    ligger etikett, type og valg for variablene. Vil du legge dem tilbake? Velger du ikke, legges de
+                    tilbake når du formaterer eller kjører spørringen.
+                  </BodyShort>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="xsmall" variant="secondary" onClick={restoreRemovedDirectives}>
+                      Legg tilbake
+                    </Button>
+                    <Button type="button" size="xsmall" variant="tertiary" onClick={dismissRemovedDirectives}>
+                      Nei, slett dem
+                    </Button>
+                  </div>
+                </Alert>
+              )}
               <SqlBuilderPanel
                 projectId={projectId}
                 selectedWebsiteId={selectedWebsite?.id || websiteId}
@@ -322,6 +374,8 @@ export default function SqlNextPage() {
                 isSelectStarOnBigTable={isSelectStarOnBigTable}
                 isMissingPartitionFilter={isMissingPartitionFilter}
                 onQueryChange={handleQueryChange}
+                onEditorChange={handleEditorChange}
+                externalRevision={externalRevision}
                 onUpgradeTables={handleUpgradeTables}
                 onAddDateFilter={handleAddDateFilter}
                 onAddWebsiteFilter={handleAddWebsiteFilter}
@@ -419,7 +473,25 @@ export default function SqlNextPage() {
                   </div>
                 </Alert>
               )}
-              {filterInputMessage && <Alert variant="info">{filterInputMessage}</Alert>}
+              {filterInputMessage &&
+                (blockingIssues.length > 0 ? (
+                  <Alert variant="warning">
+                    <BodyShort spacing>Rett dette før spørringen kan kjøres:</BodyShort>
+                    <TemplateIssueList issues={blockingIssues} onApplyFix={handleQueryChange} />
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="secondary"
+                      className="mt-3"
+                      icon={<CogIcon aria-hidden />}
+                      onClick={() => setVariablesOpen(true)}
+                    >
+                      Sett opp variabler
+                    </Button>
+                  </Alert>
+                ) : (
+                  <Alert variant="info">{filterInputMessage}</Alert>
+                ))}
               {queryError && (
                 <QueryErrorDisplay
                   error={queryError}

@@ -24,6 +24,9 @@ import {
   getCustomSqlFilters,
   getCustomSqlVariableNames,
   getLinkedFieldFilters,
+  getMissingFilterDirectives,
+  getRemovedFilterDirectives,
+  restoreFilterDirectives,
   parseCustomSqlFilterValues,
   upsertSqlFilterDirective,
   withoutSqlComments,
@@ -36,6 +39,7 @@ export const MORE_ROWS = 10000
 
 const sqlPrefillCache = new Map<string, string>()
 const SQL_DRAFT_KEY = 'innblikk-sql-editor-draft'
+const TYPING_SETTLE_MS = 400
 
 const getDraftSource = () => {
   const params = new URLSearchParams(window.location.search)
@@ -140,6 +144,24 @@ export const useSqlNextEditor = () => {
   })
 
   const [query, setQuery] = useState<string>(getInitialQuery)
+  // Bumped for every change that didn't come from typing, so the editor knows to take the new text.
+  const [externalRevision, setExternalRevision] = useState(0)
+  const replaceQuery = (next: string | ((previous: string) => string)) => {
+    setQuery(next)
+    setExternalRevision((revision) => revision + 1)
+  }
+  // While the user types, derived UI (filter fields, hints) keeps the last settled query so the
+  // page doesn't reflow on every keystroke. Programmatic changes settle immediately.
+  const [typingSnapshot, setTypingSnapshot] = useState<string | null>(null)
+  const settleTimerRef = useRef<number | undefined>(undefined)
+  const settledQuery = typingSnapshot ?? query
+  // `-- @filter` lines the user deleted while typing; offered back until restored or dismissed.
+  const [removedDirectives, setRemovedDirectives] = useState<string[]>([])
+  const missingDirectives = useMemo(
+    () => getMissingFilterDirectives(query, removedDirectives),
+    [query, removedDirectives],
+  )
+  useEffect(() => () => window.clearTimeout(settleTimerRef.current), [])
   useEffect(() => {
     try {
       if (!query.trim() || isInitialSqlQuery(query, getGcpProjectId())) window.sessionStorage.removeItem(SQL_DRAFT_KEY)
@@ -171,7 +193,7 @@ export const useSqlNextEditor = () => {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [])
 
-  // Derived flags from query
+  // Derived flags from the settled query
   const {
     hasMetabaseDateFilter,
     hasUrlPathFilter,
@@ -186,7 +208,7 @@ export const useSqlNextEditor = () => {
     isSelectStarOnBigTable,
     isMissingPartitionFilter,
   } = useMemo(() => {
-    if (!query.trim()) {
+    if (!settledQuery.trim()) {
       return {
         hasMetabaseDateFilter: false,
         hasUrlPathFilter: false,
@@ -205,10 +227,10 @@ export const useSqlNextEditor = () => {
 
     const datePattern = /\[\[\s*AND\s*\{\{created_at\}\}\s*\]\]/i
     const explicitCreatedAt = /\bcreated_at\b/i
-    const metabaseDate = datePattern.test(query) || explicitCreatedAt.test(query)
+    const metabaseDate = datePattern.test(settledQuery) || explicitCreatedAt.test(settledQuery)
 
-    const queriesPartitionedTable = /umami_views\.(event|session|event_data)/i.test(query)
-    const selectStar = /SELECT\s+\*/i.test(query) && queriesPartitionedTable
+    const queriesPartitionedTable = /umami_views\.(event|session|event_data)/i.test(settledQuery)
+    const selectStar = /SELECT\s+\*/i.test(settledQuery) && queriesPartitionedTable
     const missingPartition = queriesPartitionedTable && !metabaseDate
 
     const urlPathPattern = /\[\[\s*\{\{url_sti\}\}\s*--\s*\]\]\s*'\/'/i
@@ -217,11 +239,11 @@ export const useSqlNextEditor = () => {
     const andUrlPathPattern2 = /\[\[\s*AND\s*\{\{url_path\}\}\s*\]\]/i
     const directUrlPathPattern = /\{\{\s*url_(?:sti|path)\s*\}\}/i
     const urlPathInSpecialPattern =
-      urlPathPattern.test(query) ||
-      andUrlPathPattern.test(query) ||
-      urlPathPattern2.test(query) ||
-      andUrlPathPattern2.test(query) ||
-      directUrlPathPattern.test(query)
+      urlPathPattern.test(settledQuery) ||
+      andUrlPathPattern.test(settledQuery) ||
+      urlPathPattern2.test(settledQuery) ||
+      andUrlPathPattern2.test(settledQuery) ||
+      directUrlPathPattern.test(settledQuery)
 
     const websiteIdPattern = /\{\{\s*website_id\s*\}\}/i
     const nettsidePattern = /\{\{\s*nettside\s*\}\}/i
@@ -233,28 +255,28 @@ export const useSqlNextEditor = () => {
       : alwaysKnownVariables
 
     const allVariablesRegex = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/gi
-    const matches = [...withoutSqlComments(query).matchAll(allVariablesRegex)]
-    const detectedVars = getCustomSqlVariableNames(query, knownVariables)
-    const linkedPresets = new Set(getLinkedFieldFilters(query).map((filter) => filter.preset))
+    const matches = [...withoutSqlComments(settledQuery).matchAll(allVariablesRegex)]
+    const detectedVars = getCustomSqlVariableNames(settledQuery, knownVariables)
+    const linkedPresets = new Set(getLinkedFieldFilters(settledQuery).map((filter) => filter.preset))
 
-    const hasOldEventTable = rawUmamiTableRegExp('public_website_event').test(query)
-    const hasOldSessionTable = rawUmamiTableRegExp('public_session').test(query)
+    const hasOldEventTable = rawUmamiTableRegExp('public_website_event').test(settledQuery)
+    const hasOldSessionTable = rawUmamiTableRegExp('public_session').test(settledQuery)
 
     return {
       hasMetabaseDateFilter: metabaseDate,
       hasUrlPathFilter: urlPathInSpecialPattern || linkedPresets.has('url_path'),
-      hasWebsiteIdPlaceholder: websiteIdPattern.test(query),
-      hasNettsidePlaceholder: nettsidePattern.test(query),
-      hasPeriodPlaceholder: /\{\{\s*created_at\s*\}\}/i.test(query) || linkedPresets.has('period'),
+      hasWebsiteIdPlaceholder: websiteIdPattern.test(settledQuery),
+      hasNettsidePlaceholder: nettsidePattern.test(settledQuery),
+      hasPeriodPlaceholder: /\{\{\s*created_at\s*\}\}/i.test(settledQuery) || linkedPresets.has('period'),
       hasTemplateFields: matches.length > 0,
-      hasHardcodedWebsiteId: hardcodedWebsiteIdPattern.test(query),
+      hasHardcodedWebsiteId: hardcodedWebsiteIdPattern.test(settledQuery),
       customVariables: detectedVars,
       oldTableWarning: hasOldEventTable || hasOldSessionTable,
-      explicitLimit: extractExplicitLimit(query),
+      explicitLimit: extractExplicitLimit(settledQuery),
       isSelectStarOnBigTable: selectStar,
       isMissingPartitionFilter: missingPartition,
     }
-  }, [query])
+  }, [settledQuery])
 
   const isResultLimited = explicitLimit !== null && Boolean(result?.data && result.data.length >= explicitLimit)
   const isHighCost = Boolean(estimate && Number(estimate.totalBytesProcessedGB ?? 0) >= 50)
@@ -291,8 +313,11 @@ export const useSqlNextEditor = () => {
   const effectiveWebsiteId =
     websiteIdsState[0] || websiteIdState || effectiveSelectedWebsite?.id || extractWebsiteId(query) || ''
   const effectiveWebsiteIds = websiteIdsState.length ? websiteIdsState : effectiveWebsiteId ? [effectiveWebsiteId] : []
-  const customFilters = useMemo(() => getCustomSqlFilters(query, customVariables), [query, customVariables])
-  const filterInputMessage = getCustomSqlFilterInputMessage(customFilters, customVariableValues, query)
+  const customFilters = useMemo(
+    () => getCustomSqlFilters(settledQuery, customVariables),
+    [settledQuery, customVariables],
+  )
+  const filterInputMessage = getCustomSqlFilterInputMessage(customFilters, customVariableValues, settledQuery)
 
   const getFilterContext = useCallback(
     () => ({
@@ -344,11 +369,22 @@ export const useSqlNextEditor = () => {
       })
   }, [])
 
+  /** Puts back `-- @filter` lines deleted while typing, so formatting or running keeps the settings. */
+  const takeQueryWithDirectives = () => {
+    const missing = getMissingFilterDirectives(query, removedDirectives)
+    if (!missing.length) return query
+    const restored = restoreFilterDirectives(query, missing)
+    handleQueryChange(restored)
+    setRemovedDirectives([])
+    return restored
+  }
+
   const formatSQL = () => {
+    const sql = takeQueryWithDirectives()
     try {
-      const { sanitized, placeholders } = sanitizePlaceholders(query)
+      const { sanitized, placeholders } = sanitizePlaceholders(sql)
       const formatted = sqlFormatter.format(sanitized)
-      setQuery(restorePlaceholders(formatted, placeholders))
+      replaceQuery(restorePlaceholders(formatted, placeholders))
       setValidateError(null)
     } catch {
       setValidateError('Kunne ikke formatere SQL. Sjekk om den er gyldig.')
@@ -356,21 +392,22 @@ export const useSqlNextEditor = () => {
   }
 
   const validateSQL = async () => {
+    const sql = takeQueryWithDirectives()
     setError(null)
     setValidationRequested(true)
     setValidateError(null)
     setEstimate(null)
     setDryRunError(null)
-    if (!query.trim() || incompleteQueryMessage || filterInputMessage) return
+    if (!sql.trim() || incompleteQueryMessage || filterInputMessage) return
     const reqId = ++dryRunRequestIdRef.current
     setEstimating(true)
     try {
-      const processedSql = prepareQuery(query)
+      const processedSql = prepareQuery(sql)
       setLastProcessedSql(processedSql)
       const data = await estimateQueryCost(processedSql)
       if (dryRunRequestIdRef.current === reqId) {
         setEstimate(data)
-        lastValidQueryRef.current = query
+        lastValidQueryRef.current = sql
       }
     } catch (err: unknown) {
       if (dryRunRequestIdRef.current === reqId) {
@@ -406,6 +443,7 @@ export const useSqlNextEditor = () => {
   }
 
   const executeQuery = async () => {
+    const sql = takeQueryWithDirectives()
     setValidationRequested(true)
     if (filterInputMessage) {
       setError(null)
@@ -421,23 +459,23 @@ export const useSqlNextEditor = () => {
     setEstimating(false)
 
     try {
-      const processedSql = prepareQuery(query)
+      const processedSql = prepareQuery(sql)
       setLastProcessedSql(processedSql)
 
       const estimateData = await estimateQueryCost(processedSql)
       setEstimate(estimateData)
-      lastValidQueryRef.current = query
+      lastValidQueryRef.current = sql
 
       const gb = Number(estimateData.totalBytesProcessedGB ?? 0)
       if (gb >= 50) {
         setPendingQueryEstimate(estimateData)
-        setPendingQuery({ sql: processedSql, source: query })
+        setPendingQuery({ sql: processedSql, source: sql })
         setShowConfirmModal(true)
         setLoading(false)
         return
       }
 
-      await runPreparedQuery(processedSql, query)
+      await runPreparedQuery(processedSql, sql)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Noe gikk galt under kjøring av spørringen'
       setError(message)
@@ -481,6 +519,22 @@ export const useSqlNextEditor = () => {
   }
 
   const handleQueryChange = (val: string) => {
+    window.clearTimeout(settleTimerRef.current)
+    setTypingSnapshot(null)
+    setExternalRevision((revision) => revision + 1)
+    resetQueryState(val)
+  }
+
+  const handleEditorChange = (val: string) => {
+    const removed = getRemovedFilterDirectives(query, val)
+    if (removed.length) setRemovedDirectives((previous) => [...new Set([...previous, ...removed])])
+    setTypingSnapshot((snapshot) => snapshot ?? query)
+    window.clearTimeout(settleTimerRef.current)
+    settleTimerRef.current = window.setTimeout(() => setTypingSnapshot(null), TYPING_SETTLE_MS)
+    resetQueryState(val)
+  }
+
+  const resetQueryState = (val: string) => {
     dryRunRequestIdRef.current += 1
     setValidationRequested(false)
     setEstimate(null)
@@ -493,6 +547,12 @@ export const useSqlNextEditor = () => {
       updateUrlParams({ sql: null, sqlStorageKey: null })
     }
   }
+
+  const restoreRemovedDirectives = () => {
+    handleQueryChange(restoreFilterDirectives(query, getMissingFilterDirectives(query, removedDirectives)))
+    setRemovedDirectives([])
+  }
+  const dismissRemovedDirectives = () => setRemovedDirectives([])
 
   const handleCustomVariableChange = (name: string, value: string) => {
     setCustomVariableValues((previous) => ({ ...previous, [name]: value }))
@@ -532,7 +592,7 @@ export const useSqlNextEditor = () => {
 
   const handleUpgradeTables = () => {
     const newQuery = rewriteRawUmamiTablesToViews(query)
-    setQuery(newQuery)
+    replaceQuery(newQuery)
   }
 
   const handleAddDateFilter = () => {
@@ -544,7 +604,7 @@ export const useSqlNextEditor = () => {
     const before = query.slice(0, insertionOffset).trimEnd()
     const after = query.slice(insertionOffset)
     const websiteFilter = /\bWHERE\b/i.test(getSqlCode(before)) ? '' : "\nWHERE website_id = '{{website_id}}'"
-    setQuery(`${before}${websiteFilter}\n[[AND {{created_at}}]]\n${after}`)
+    replaceQuery(`${before}${websiteFilter}\n[[AND {{created_at}}]]\n${after}`)
     setError(null)
     setDryRunError(null)
   }
@@ -565,7 +625,7 @@ export const useSqlNextEditor = () => {
   }
 
   const handleAddWebsiteFilter = () => {
-    setQuery((prev) => {
+    replaceQuery((prev) => {
       const nextQuery = ensureWebsitePlaceholder(prev)
       return nextQuery === prev ? prev : `${nextQuery.trimEnd()}\n`
     })
@@ -692,6 +752,12 @@ export const useSqlNextEditor = () => {
     handleCustomFilterConfigChange,
     handleFixSingleBraces,
     handleQueryChange,
+    handleEditorChange,
+    settledQuery,
+    externalRevision,
+    missingDirectives,
+    restoreRemovedDirectives,
+    dismissRemovedDirectives,
     handleWebsiteChange,
     handleWebsiteIdsChange,
     handleUpgradeTables,

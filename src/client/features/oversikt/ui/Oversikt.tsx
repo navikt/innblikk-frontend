@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { DragVerticalIcon, ExternalLinkIcon } from '@navikt/aksel-icons'
+import { DragVerticalIcon, ExternalLinkIcon, FilterIcon } from '@navikt/aksel-icons'
 import { Events } from '@navikt/analytics-types'
 import {
   ActionMenu,
@@ -47,6 +47,11 @@ import {
 import EditChartDialog from './dialogs/EditChartDialog.tsx'
 import DeleteChartDialog from './dialogs/DeleteChartDialog.tsx'
 import EditDashboardDialog from './dialogs/EditDashboardDialog.tsx'
+import DashboardFiltersDialog from './dialogs/DashboardFiltersDialog.tsx'
+import { useDashboardFilterValues } from '../hooks/useDashboardFilterValues.ts'
+import CustomSqlFilterField from '../../sql-next/ui/CustomSqlFilterField'
+import { getLinkedVariables, toCustomSqlFilter } from '../../dashboard/model/dashboardFilters'
+import { getDateRangeFromPeriod } from '../../../shared/lib/utils'
 import DeleteDashboardDialog from './dialogs/DeleteDashboardDialog.tsx'
 import CopyChartDialog from './dialogs/CopyChartDialog.tsx'
 import ImportChartDialog from './dialogs/ImportChartDialog.tsx'
@@ -182,6 +187,12 @@ const Oversikt = () => {
     refreshGraphs,
     refreshDashboards,
   } = useOversikt()
+  const {
+    variableFilters: dashboardVariableFilters,
+    values: dashboardFilterValues,
+    setValue: setDashboardFilterValue,
+  } = useDashboardFilterValues(selectedDashboard?.filters)
+  const [dashboardFiltersOpen, setDashboardFiltersOpen] = useState(false)
   const [editChart, setEditChart] = useState<OversiktChart | null>(null)
   const [deleteChartTarget, setDeleteChartTarget] = useState<OversiktChart | null>(null)
   const [moveChartTarget, setMoveChartTarget] = useState<OversiktChart | null>(null)
@@ -1764,17 +1775,48 @@ const Oversikt = () => {
               </Select>
             </div>
           )}
-
-          <div className="flex items-end pb-[2px]">
-            <Button
-              size="small"
-              onClick={() => handleUpdate()}
-              disabled={!hasChanges || !hasTempPreselectedPathSelection || !hasValidTempDateRange}
-            >
-              Oppdater
-            </Button>
-          </div>
         </>
+      )}
+      {dashboardVariableFilters.map((filter) => {
+        const range = getDateRangeFromPeriod(
+          activeFilters.dateRange,
+          activeFilters.customStartDate,
+          activeFilters.customEndDate,
+        )
+        return (
+          <CustomSqlFilterField
+            key={filter.id}
+            filter={toCustomSqlFilter(filter)}
+            value={dashboardFilterValues[filter.id] ?? ''}
+            onChange={(value) => setDashboardFilterValue(filter.id, value)}
+            websiteIds={activeWebsiteId ? [activeWebsiteId] : []}
+            dateRange={{ from: range?.startDate, to: range?.endDate }}
+          />
+        )
+      })}
+      {supportsVisibleStandardFilters && (
+        <div className="flex items-end pb-[2px]">
+          <Button
+            size="small"
+            onClick={() => handleUpdate()}
+            disabled={!hasChanges || !hasTempPreselectedPathSelection || !hasValidTempDateRange}
+          >
+            Oppdater
+          </Button>
+        </div>
+      )}
+      {isEditPanelOpen && selectedDashboard && (
+        <div className="basis-full">
+          <Button
+            type="button"
+            size="xsmall"
+            variant="secondary"
+            icon={<FilterIcon aria-hidden />}
+            onClick={() => setDashboardFiltersOpen(true)}
+          >
+            {dashboardVariableFilters.length > 0 ? 'Endre dashboardfiltre' : 'Legg til dashboardfilter'}
+          </Button>
+        </div>
       )}
     </>
   )
@@ -1895,7 +1937,11 @@ const Oversikt = () => {
         ) : undefined
       }
       filtersTop={editModeControls}
-      filters={supportsVisibleStandardFilters ? filters : undefined}
+      filters={
+        supportsVisibleStandardFilters || dashboardVariableFilters.length > 0 || (isEditPanelOpen && selectedDashboard)
+          ? filters
+          : undefined
+      }
     >
       {error && <Alert variant="error">{error}</Alert>}
       {dashboardMoveSuccessMessage && (
@@ -2094,6 +2140,11 @@ const Oversikt = () => {
                         chart={activeChart}
                         websiteId={resolvedWebsiteId}
                         filters={activeFilters}
+                        linkedVariables={getLinkedVariables(
+                          dashboardVariableFilters,
+                          dashboardFilterValues,
+                          activeChart.queryId,
+                        )}
                         shouldWaitForBatch={!isSidegroupFilterReady}
                         onDataLoaded={handleDataLoaded}
                         selectedWebsite={activeWebsite ? { ...activeWebsite } : undefined}
@@ -2659,6 +2710,16 @@ const Oversikt = () => {
           </Button>
         </Modal.Footer>
       </Modal>
+
+      {selectedDashboard && selectedProjectId && dashboardFiltersOpen && (
+        <DashboardFiltersDialog
+          open
+          onClose={() => setDashboardFiltersOpen(false)}
+          projectId={selectedProjectId}
+          dashboard={selectedDashboard}
+          onSaved={(updated) => void refreshDashboards(selectedProjectId, updated.id)}
+        />
+      )}
 
       <EditDashboardDialog
         key={

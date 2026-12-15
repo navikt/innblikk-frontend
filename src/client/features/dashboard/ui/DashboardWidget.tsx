@@ -1,7 +1,7 @@
 import { useState, useEffect, useEffectEvent, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { Loader, Alert, Button, Tooltip, ActionMenu } from '@navikt/ds-react'
-import { MenuElipsisVerticalIcon } from '@navikt/aksel-icons'
+import { Loader, Alert, Button, Tooltip, ActionMenu, Tag } from '@navikt/ds-react'
+import { LinkIcon, MenuElipsisVerticalIcon } from '@navikt/aksel-icons'
 import type { SavedChart } from '../../../shared/types/savedChart'
 import AnalysisActionModal from '../../analysis/ui/AnalysisActionModal.tsx'
 import DashboardWidgetLineChart from './widget/DashboardWidgetLineChart.tsx'
@@ -27,6 +27,7 @@ import {
   withoutSqlComments,
 } from '../../sql/utils/customSqlFilters'
 import CustomSqlFilterField from '../../sql-next/ui/CustomSqlFilterField'
+import type { LinkedVariable } from '../model/dashboardFilters'
 import { getDateRangeFromPeriod } from '../../../shared/lib/utils'
 import { getDashboardFunnel, getDashboardFunnelView, hasFunnelChartMarker } from '../utils/funnelData'
 
@@ -307,6 +308,8 @@ interface DashboardWidgetProps {
   headingLevel?: 2 | 3 | 4 | 5
   titleClassName?: string
   chartPresentationMode?: boolean
+  /** Variables controlled by a dashboard filter; hidden here and filled from the dashboard. */
+  linkedVariables?: Record<string, LinkedVariable>
 }
 
 export const DashboardWidget = ({
@@ -332,6 +335,7 @@ export const DashboardWidget = ({
   headingLevel = 2,
   titleClassName = '',
   chartPresentationMode = false,
+  linkedVariables,
 }: DashboardWidgetProps) => {
   const [loading, setLoading] = useState(shouldWaitForBatch ?? false)
   const [error, setError] = useState<{ message: string; variant: 'error' | 'info' } | null>(null)
@@ -345,11 +349,27 @@ export const DashboardWidget = ({
   const [exportError, setExportError] = useState<string | null>(null)
   const exportTarget = getTransferTarget(window.location.origin)
   const [copyLinkFeedback, setCopyLinkFeedback] = useState(false)
-  const [customVariableValues, setCustomVariableValues] = useState<Record<string, string>>({})
+  const [localVariableValues, setCustomVariableValues] = useState<Record<string, string>>({})
   const customFilters = useMemo(
     () => (chart.sql && !['text', 'title', 'siteimprove'].includes(chart.type) ? getCustomSqlFilters(chart.sql) : []),
     [chart.sql, chart.type],
   )
+  // Parents rebuild this object every render; key on content so effects only rerun on real changes.
+  const linkedKey = JSON.stringify(linkedVariables ?? {})
+  const linked = useMemo<Record<string, LinkedVariable>>(() => JSON.parse(linkedKey), [linkedKey])
+  const customVariableValues = useMemo(
+    () => ({
+      ...localVariableValues,
+      ...Object.fromEntries(Object.entries(linked).map(([name, variable]) => [name, variable.value])),
+    }),
+    [localVariableValues, linked],
+  )
+  const visibleCustomFilters = customFilters.filter((filter) => !(filter.name in linked))
+  const linkedFilterLabels = [
+    ...new Set(
+      customFilters.filter((filter) => filter.name in linked).map((filter) => linked[filter.name].filterLabel),
+    ),
+  ]
   const filterInputMessage = getCustomSqlFilterInputMessage(
     customFilters,
     customVariableValues,
@@ -427,7 +447,7 @@ export const DashboardWidget = ({
         })
         if (/\{\{\s*[a-zA-Z_]\w*\s*\}\}/.test(withoutSqlComments(processedSql))) {
           setData([])
-          setError({ message: 'Velg nettside og fyll ut filtrene for å vise resultatene.', variant: 'info' })
+          setError({ message: 'Velg nettside og fyll ut variablene for å vise resultatene.', variant: 'info' })
           return
         }
 
@@ -703,6 +723,27 @@ export const DashboardWidget = ({
     </ActionMenu>
   ) : null
 
+  const linkedIndicator =
+    linkedFilterLabels.length > 0 ? (
+      <Tooltip
+        content={`Styres av dashboardfilter${linkedFilterLabels.length > 1 ? 'ene' : 'et'} ${linkedFilterLabels
+          .map((label) => `«${label}»`)
+          .join(', ')} øverst på siden`}
+      >
+        <Tag size="xsmall" variant="neutral" icon={<LinkIcon aria-hidden />}>
+          {linkedFilterLabels.length > 1 ? `${linkedFilterLabels.length} filtre` : linkedFilterLabels[0]}
+        </Tag>
+      </Tooltip>
+    ) : null
+  const headerActions = linkedIndicator ? (
+    <div className="flex items-center gap-1 shrink-0">
+      {linkedIndicator}
+      {chartActions}
+    </div>
+  ) : (
+    chartActions
+  )
+
   if (chart.type === 'text') {
     return (
       <div
@@ -742,7 +783,7 @@ export const DashboardWidget = ({
             {exportError}
           </Alert>
         )}
-        <div className="flex flex-col mb-4">
+        <div className={`flex flex-col ${visibleCustomFilters.length > 0 ? 'mb-2' : 'mb-4'}`}>
           {chart.type === 'table' ? (
             <TableSectionHeader
               title={
@@ -766,7 +807,7 @@ export const DashboardWidget = ({
                 ) : undefined
               }
               description={chart.description}
-              actions={chartActions}
+              actions={headerActions}
               controls={titleBelow ? <div className="mt-2">{titleBelow}</div> : undefined}
             />
           ) : (
@@ -800,7 +841,7 @@ export const DashboardWidget = ({
                     </h2>
                   )}
                 </div>
-                {chartActions}
+                {headerActions}
               </div>
               {titleBelow && <div className="mt-2">{titleBelow}</div>}
               {tableTotalValue !== null && (
@@ -817,9 +858,9 @@ export const DashboardWidget = ({
             </>
           )}
         </div>
-        {hasCustomFilters && (
-          <div className="flex flex-wrap items-end gap-4 mb-4">
-            {customFilters.map((filter) => (
+        {visibleCustomFilters.length > 0 && (
+          <div className="flex flex-wrap items-start gap-4 mb-4">
+            {visibleCustomFilters.map((filter) => (
               <CustomSqlFilterField
                 key={filter.name}
                 filter={filter}

@@ -26,6 +26,9 @@ const mapCode = (sql: string, transform: (code: string) => string): string => {
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Innblikk's own placeholders are substituted raw, so they may sit inside string literals. */
+const QUOTED_LEGACY_VARIABLES = new Set(['website_id', 'nettside', 'url_sti', 'url_path', 'created_at'])
+
 export const variablePattern = (name: string, flags = 'i') =>
   new RegExp(`\\{\\{\\s*${escapeRegExp(name)}\\s*\\}\\}`, flags)
 
@@ -76,10 +79,23 @@ export const classifyTemplateVariable = (sql: string, name: string): TemplateVar
   return 'unknown'
 }
 
+export interface TemplateIssue {
+  message: string
+  /** One-click repair of this occurrence, when there is an unambiguous one. */
+  fix?: { label: string; sql: string }
+}
+
 /** Problems with Metabase-only syntax that Innblikk cannot run. Messages are in Norwegian. */
-export const getTemplateIssues = (sql: string): string[] => {
+export const getTemplateIssues = (sql: string): string[] => [
+  ...new Set(getTemplateIssueDetails(sql).map((issue) => issue.message)),
+]
+
+export const getTemplateIssueDetails = (sql: string): TemplateIssue[] => {
   const code = templateCode(sql)
-  const issues: string[] = []
+  const details: TemplateIssue[] = []
+  const issues = { push: (message: string, fix?: TemplateIssue['fix']) => details.push({ message, fix }) }
+  const replaceAt = (index: number, length: number, text: string) =>
+    `${sql.slice(0, index)}${text}${sql.slice(index + length)}`
   for (const match of code.matchAll(/\{\{\s*snippet\s*:\s*([^}]*)\}\}/gi)) {
     issues.push(
       `Spørringen bruker Metabase-snippeten «${match[1].trim()}». Innblikk har ikke tilgang til snippets – lim inn SQL-en fra snippeten i stedet.`,
@@ -90,9 +106,32 @@ export const getTemplateIssues = (sql: string): string[] => {
       `Spørringen viser til et lagret Metabase-spørsmål eller -modell (#${match[1]}). Lim inn SQL-en fra spørsmålet i stedet, for eksempel som en WITH-blokk.`,
     )
   }
+  for (const match of code.matchAll(COMMENT_OR_STRING)) {
+    const literal = match[0]
+    const inner = /^'([\s\S]*)'$/.exec(literal)?.[1]
+    const variable = inner && /^([\s\S]*?)\{\{\s*([a-zA-Z_]\w*)\s*\}\}([\s\S]*)$/.exec(inner)
+    if (!variable) continue
+    const [, before, name, after] = variable
+    if (QUOTED_LEGACY_VARIABLES.has(name.toLowerCase())) continue
+    if (!before && !after) {
+      issues.push(`Fjern anførselstegnene rundt ${literal}. Innblikk legger dem til selv, som i Metabase.`, {
+        label: `Bytt til {{${name}}}`,
+        sql: replaceAt(match.index, literal.length, `{{${name}}}`),
+      })
+      continue
+    }
+    const parts = [before && `'${before}'`, `{{${name}}}`, after && `'${after}'`].filter(Boolean).join(', ')
+    issues.push(
+      `${literal} setter verdien inn med egne anførselstegn, så resultatet blir ugyldig. Bygg teksten med CONCAT(${parts}) i stedet.`,
+      { label: 'Bruk CONCAT', sql: replaceAt(match.index, literal.length, `CONCAT(${parts})`) },
+    )
+  }
   const bare = bareCode(sql)
   for (const match of bare.matchAll(/(?<!\{)\{\s*([a-zA-Z_]\w*)\s*\}(?!\})/g)) {
-    issues.push(`«${match[0]}» er ikke gyldig Metabase-syntaks. Mente du «{{${match[1]}}}»?`)
+    issues.push(`«${match[0]}» er ikke gyldig Metabase-syntaks. Mente du «{{${match[1]}}}»?`, {
+      label: `Bytt til {{${match[1]}}}`,
+      sql: replaceAt(match.index, match[0].length, `{{${match[1]}}}`),
+    })
   }
   let depth = 0
   let nested = false
@@ -111,10 +150,25 @@ export const getTemplateIssues = (sql: string): string[] => {
       const block = sql.slice(match.index, match.index + match[0].length).trim()
       issues.push(
         `«${block}» står etter ${clause}, men ${match[1].toUpperCase()} kan bare brukes etter WHERE, ON eller HAVING. Flytt blokken ned under WHERE-linjen.`,
+        moveBlockBelowWhere(sql, match.index, match[0].length),
       )
     }
   }
-  return [...new Set(issues)]
+  return details
+}
+
+/** Moves an `[[AND …]]` block that sits before WHERE to the end of the WHERE clause. */
+const moveBlockBelowWhere = (sql: string, index: number, length: number): TemplateIssue['fix'] => {
+  const block = sql.slice(index, index + length).trim()
+  const rest = `${sql.slice(0, index).trimEnd()}\n${sql.slice(index + length).trimStart()}`
+  const bare = bareCode(rest)
+  const where = /\bWHERE\b/i.exec(bare)
+  if (!where) return undefined
+  const next = /\b(?:GROUP\s+BY|HAVING|QUALIFY|WINDOW|ORDER\s+BY|LIMIT)\b|;/i.exec(bare.slice(where.index))
+  const end = next ? where.index + next.index : bare.trimEnd().length
+  const before = rest.slice(0, end).trimEnd()
+  const after = rest.slice(end)
+  return { label: 'Flytt under WHERE', sql: `${before}\n  ${block}${after ? `\n${after.trimStart()}` : '\n'}` }
 }
 
 /** Rewrites single-brace `{name}` placeholders to Metabase's `{{name}}`. */

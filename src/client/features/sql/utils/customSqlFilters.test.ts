@@ -4,7 +4,11 @@ import {
   getCustomSqlFilters,
   getCustomSqlVariableNames,
   getLinkedFieldFilters,
+  getMissingFilterDirectives,
+  getRemovedFilterDirectives,
+  getSqlTemplateIssueDetails,
   getSqlTemplateIssues,
+  restoreFilterDirectives,
   parseCustomSqlFilterValues,
   replaceCustomSqlVariables,
   upsertSqlFilterDirective,
@@ -233,5 +237,38 @@ describe('linking field filters to page filters', () => {
     expect(getLinkedFieldFilters(linked)).toEqual([
       { name: 'things', label: 'things', column: 'url_path', preset: 'url_path' },
     ])
+  })
+})
+
+describe('removed @filter lines', () => {
+  const withDirective = '-- @filter a {"label":"A"}\n-- @filter b {"type":"number"}\nSELECT {{a}}, {{b}}'
+
+  it('reports deleted lines while the variable is still used, and puts them back', () => {
+    const edited = '-- @filter b {"type":"number"}\nSELECT {{a}}, {{b}}'
+    const removed = getRemovedFilterDirectives(withDirective, edited)
+    expect(removed).toEqual(['-- @filter a {"label":"A"}'])
+    expect(restoreFilterDirectives(edited, removed)).toBe(`-- @filter a {"label":"A"}\n${edited}`)
+    expect(getMissingFilterDirectives(`${removed[0]}\n${edited}`, removed)).toEqual([])
+  })
+
+  it('ignores lines for variables that are gone too', () => {
+    expect(getRemovedFilterDirectives(withDirective, '-- @filter b {"type":"number"}\nSELECT {{b}}')).toEqual([])
+  })
+
+  it('offers to drop a comment whose variable is gone', () => {
+    expect(getSqlTemplateIssueDetails('-- @filter a {"label":"A"}\nSELECT 1')).toEqual([
+      expect.objectContaining({ fix: { label: 'Fjern kommentaren', sql: 'SELECT 1' } }),
+    ])
+  })
+})
+
+describe('default labels', () => {
+  it('drops a label that only repeats the variable name, and the line when nothing else is left', () => {
+    const sql = '-- @filter my_variable {"label":"Søk"}\nSELECT {{my_variable}}'
+    expect(upsertSqlFilterDirective(sql, 'my_variable', { label: 'my_variable' })).toBe('SELECT {{my_variable}}')
+    expect(upsertSqlFilterDirective(sql, 'my_variable', { label: 'my variable' })).toBe('SELECT {{my_variable}}')
+    expect(
+      upsertSqlFilterDirective('-- @filter a {"label":"X","type":"number"}\nSELECT {{a}}', 'a', { label: 'a' }),
+    ).toBe('-- @filter a {"type":"number"}\nSELECT {{a}}')
   })
 })

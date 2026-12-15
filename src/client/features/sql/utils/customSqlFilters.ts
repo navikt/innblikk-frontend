@@ -1,10 +1,10 @@
 import {
   classifyTemplateVariable,
-  getTemplateIssues,
+  getTemplateIssueDetails,
   getTemplateVariableNames,
   variablePattern,
 } from './metabaseTemplate'
-import type { TemplateVariableKind } from './metabaseTemplate'
+import type { TemplateIssue, TemplateVariableKind } from './metabaseTemplate'
 
 const SQL_TOKENS =
   /--[^\r\n]*|#[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|\\[\s\S]|[^'\\])*'|"(?:""|\\[\s\S]|[^"\\])*"|`(?:\\[\s\S]|[^`\\])*`/g
@@ -211,12 +211,23 @@ export const getCustomSqlFilters = (sql: string, names = getCustomSqlVariableNam
 }
 
 /** Problems that stop the query from running: unsupported Metabase syntax and broken @filter comments. */
-export const getSqlTemplateIssues = (sql: string): string[] => {
+export const getSqlTemplateIssues = (sql: string): string[] => [
+  ...new Set(getSqlTemplateIssueDetails(sql).map((issue) => issue.message)),
+]
+
+/** Same as getSqlTemplateIssues, with a one-click fix where one is unambiguous. */
+export const getSqlTemplateIssueDetails = (sql: string): TemplateIssue[] => {
   const names = new Set(getTemplateVariableNames(sql))
   const orphans = [...getDirectiveMap(sql).keys()]
     .filter((name) => !names.has(name))
-    .map((name) => `@filter-kommentaren for «${name}» brukes ikke – spørringen har ingen {{${name}}}.`)
-  return [...getTemplateIssues(sql), ...orphans]
+    .map((name) => ({
+      message: `@filter-kommentaren for «${name}» brukes ikke – spørringen har ingen {{${name}}}.`,
+      fix: {
+        label: 'Fjern kommentaren',
+        sql: sql.replace(new RegExp(`^[ \\t]*--\\s*@filter\\s+${name}\\s+.*(?:\\r?\\n|$)`, 'gm'), ''),
+      },
+    }))
+  return [...getTemplateIssueDetails(sql), ...orphans]
 }
 
 export const getCustomSqlFilterInputMessage = (
@@ -248,7 +259,7 @@ export const parseCustomSqlFilterValues = (value: string | null): Record<string,
       Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
     )
   } catch {
-    console.warn('Ugyldige filterverdier i SQL-lenken. Fyll ut filtrene på nytt.')
+    console.warn('Ugyldige variabelverdier i SQL-lenken. Fyll ut variablene på nytt.')
     return {}
   }
 }
@@ -373,6 +384,8 @@ export const applyFieldFilterPresets = (sql: string, context: FieldFilterPresetC
 export const upsertSqlFilterDirective = (sql: string, name: string, patch: SqlFilterConfig): string => {
   const current = getDirectiveMap(sql).get(name)
   const config: SqlFilterConfig = { ...(current?.error ? {} : current?.config), ...patch }
+  // A label equal to the variable name (or the default made from it) adds nothing; leave it out.
+  if (config.label && [name, name.replace(/_/g, ' ')].includes(config.label.trim())) delete config.label
   for (const key of Object.keys(config) as Array<keyof SqlFilterConfig>) {
     if (config[key] === undefined || config[key] === '') delete config[key]
   }
@@ -383,3 +396,27 @@ export const upsertSqlFilterDirective = (sql: string, name: string, patch: SqlFi
   const separator = preamble && !preamble.endsWith('\n') ? '\n' : ''
   return `${preamble}${separator}${line}${rest.slice(preamble.length)}`
 }
+
+const directiveLines = (sql: string) =>
+  [...sql.matchAll(SQL_TOKENS)]
+    .map((match) => ({ line: match[0].trim(), name: /^--\s*@filter\s+([a-zA-Z_]\w*)\s/.exec(match[0])?.[1] }))
+    .filter((item): item is { line: string; name: string } => Boolean(item.name))
+
+/** `-- @filter` lines from `lines` whose settings are gone from `sql` while the variable is still used. */
+export const getMissingFilterDirectives = (sql: string, lines: string[]): string[] => {
+  const present = new Set(directiveLines(sql).map((item) => item.name))
+  const code = withoutSqlComments(sql)
+  return directiveLines(lines.join('\n'))
+    .filter((item) => !present.has(item.name) && variablePattern(item.name).test(code))
+    .map((item) => item.line)
+}
+
+/** Lines removed between `previous` and `next` that still matter, see getMissingFilterDirectives. */
+export const getRemovedFilterDirectives = (previous: string, next: string): string[] =>
+  getMissingFilterDirectives(
+    next,
+    directiveLines(previous).map((item) => item.line),
+  )
+
+export const restoreFilterDirectives = (sql: string, lines: string[]): string =>
+  lines.length ? `${lines.join('\n')}\n${sql}` : sql

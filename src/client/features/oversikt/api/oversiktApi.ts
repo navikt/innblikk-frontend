@@ -9,6 +9,7 @@ import type {
   QueryOrderingEntry,
   GraphType,
 } from '../model/types.ts'
+import type { DashboardFilterDto } from '../../../shared/types/backend'
 
 const toErrorMessage = (status: number, payload: unknown): string => {
   if (payload && typeof payload === 'object') {
@@ -73,7 +74,7 @@ export async function createDashboard(projectId: number, name: string, descripti
 export async function updateDashboard(
   projectId: number,
   dashboardId: number,
-  params: { name: string; projectId?: number; description?: string },
+  params: { name: string; projectId?: number; description?: string; filters?: DashboardFilterDto[] },
 ): Promise<DashboardDto> {
   return requestJson<DashboardDto>(`/api/backend/projects/${projectId}/dashboards/${dashboardId}`, {
     method: 'PUT',
