@@ -1001,7 +1001,7 @@ const ResultsPanel = ({
                         )}
                       </div>
                     )}
-                    <div className="overflow-x-auto max-h-[400px] overflow-y-auto">{tableContent}</div>
+                    <div className="relative overflow-x-auto max-h-[400px] overflow-y-auto">{tableContent}</div>
                     {/* Table Footer */}
                     {!hideTableFooter && (
                       <div className="px-4 py-3 bg-[var(--ax-bg-neutral-soft)] text-sm text-[var(--ax-text-subtle)] border-t">

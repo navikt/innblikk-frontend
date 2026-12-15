@@ -39,12 +39,23 @@ describe('Metabase template syntax', () => {
   })
 
   it('explains snippets, saved questions, single braces and nested blocks', () => {
-    const issues = getTemplateIssues('SELECT {thing} FROM {{snippet: Orders}} JOIN {{#12-model}} [[AND [[x]]]]')
+    const issues = getTemplateIssues(
+      'SELECT {thing} FROM {{snippet: Orders}} JOIN {{#12-model}} WHERE TRUE [[AND [[x]]]]',
+    )
     expect(issues).toHaveLength(4)
     expect(issues[0]).toContain('«Orders»')
     expect(issues[1]).toContain('#12')
     expect(issues[2]).toContain('{{thing}}')
     expect(issues[3]).toContain('inni hverandre')
+  })
+
+  it('explains AND/OR blocks placed before WHERE', () => {
+    const issues = getTemplateIssues('SELECT * FROM `p.d.event`\n  [[ AND {{things}} ]]\nWHERE a = 1 [[AND {{b}}]]')
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toContain('«[[ AND {{things}} ]]» står etter FROM')
+    expect(
+      getTemplateIssues('SELECT * FROM a JOIN b ON a.x = b.x [[AND {{c}}]] GROUP BY 1 HAVING TRUE [[OR {{d}}]]'),
+    ).toEqual([])
   })
 
   it('ignores braces in strings and comments', () => {

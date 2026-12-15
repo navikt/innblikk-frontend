@@ -8,6 +8,7 @@ import 'prismjs/components/prism-jsx'
 import 'prismjs/components/prism-typescript'
 import 'prismjs/components/prism-tsx'
 import 'prismjs/components/prism-markup' // html
+import 'prismjs/components/prism-sql'
 
 import { Box, CopyButton } from '@navikt/ds-react'
 import { Events } from '@navikt/analytics-types'
@@ -37,6 +38,7 @@ export function SnippetBlock({ text, language, wrapLongLines = true }: SnippetBl
     typescript: 'typescript',
     ts: 'typescript',
     tsx: 'tsx',
+    sql: 'sql',
   }
 
   const prismLang = langMap[language.toLowerCase()] || language

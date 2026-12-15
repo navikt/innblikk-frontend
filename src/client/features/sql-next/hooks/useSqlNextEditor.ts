@@ -23,6 +23,7 @@ import {
   getCustomSqlFilterInputMessage,
   getCustomSqlFilters,
   getCustomSqlVariableNames,
+  getLinkedFieldFilters,
   parseCustomSqlFilterValues,
   upsertSqlFilterDirective,
   withoutSqlComments,
@@ -165,7 +166,6 @@ export const useSqlNextEditor = () => {
 
   const dryRunRequestIdRef = useRef(0)
   const lastValidQueryRef = useRef<string | null>(null)
-  const customFilterQueryRef = useRef<string | null>(null)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
@@ -235,16 +235,17 @@ export const useSqlNextEditor = () => {
     const allVariablesRegex = /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/gi
     const matches = [...withoutSqlComments(query).matchAll(allVariablesRegex)]
     const detectedVars = getCustomSqlVariableNames(query, knownVariables)
+    const linkedPresets = new Set(getLinkedFieldFilters(query).map((filter) => filter.preset))
 
     const hasOldEventTable = rawUmamiTableRegExp('public_website_event').test(query)
     const hasOldSessionTable = rawUmamiTableRegExp('public_session').test(query)
 
     return {
       hasMetabaseDateFilter: metabaseDate,
-      hasUrlPathFilter: urlPathInSpecialPattern,
+      hasUrlPathFilter: urlPathInSpecialPattern || linkedPresets.has('url_path'),
       hasWebsiteIdPlaceholder: websiteIdPattern.test(query),
       hasNettsidePlaceholder: nettsidePattern.test(query),
-      hasPeriodPlaceholder: /\{\{\s*created_at\s*\}\}/i.test(query),
+      hasPeriodPlaceholder: /\{\{\s*created_at\s*\}\}/i.test(query) || linkedPresets.has('period'),
       hasTemplateFields: matches.length > 0,
       hasHardcodedWebsiteId: hardcodedWebsiteIdPattern.test(query),
       customVariables: detectedVars,
@@ -404,15 +405,6 @@ export const useSqlNextEditor = () => {
     }
   }
 
-  const automaticFilterKey = JSON.stringify({
-    websiteIds: effectiveWebsiteIds,
-    from: dateRange.from,
-    to: dateRange.to,
-    urlPath,
-    customVariableValues,
-  })
-  const previousFilterKeyRef = useRef(automaticFilterKey)
-
   const executeQuery = async () => {
     setValidationRequested(true)
     if (filterInputMessage) {
@@ -421,7 +413,6 @@ export const useSqlNextEditor = () => {
       return
     }
     if (incompleteQueryMessage) return
-    previousFilterKeyRef.current = automaticFilterKey
 
     setLoading(true)
     setError(null)
@@ -454,47 +445,6 @@ export const useSqlNextEditor = () => {
       setLoading(false)
     }
   }
-
-  const executeLatestQueryRef = useRef(executeQuery)
-  useEffect(() => {
-    executeLatestQueryRef.current = executeQuery
-  })
-  useEffect(() => {
-    if (previousFilterKeyRef.current === automaticFilterKey) return
-    if (
-      !hasTemplateFields ||
-      (lastValidQueryRef.current !== query && customFilterQueryRef.current !== query) ||
-      !query.trim() ||
-      incompleteQueryMessage ||
-      filterInputMessage ||
-      effectiveWebsiteIds.length === 0 ||
-      !dateRange.from ||
-      !dateRange.to ||
-      !Number.isFinite(dateRange.from.getTime()) ||
-      !Number.isFinite(dateRange.to.getTime()) ||
-      dateRange.from > dateRange.to
-    ) {
-      previousFilterKeyRef.current = automaticFilterKey
-      return
-    }
-    if (loading || estimating || showConfirmModal) return
-    const timer = window.setTimeout(() => {
-      if (previousFilterKeyRef.current !== automaticFilterKey) void executeLatestQueryRef.current()
-    }, 300)
-    return () => window.clearTimeout(timer)
-  }, [
-    automaticFilterKey,
-    hasTemplateFields,
-    query,
-    incompleteQueryMessage,
-    filterInputMessage,
-    effectiveWebsiteIds.length,
-    dateRange.from,
-    dateRange.to,
-    loading,
-    estimating,
-    showConfirmModal,
-  ])
 
   const loadMoreRows = async () => {
     if (!lastProcessedSql || loading) return
@@ -545,7 +495,6 @@ export const useSqlNextEditor = () => {
   }
 
   const handleCustomVariableChange = (name: string, value: string) => {
-    customFilterQueryRef.current = query
     setCustomVariableValues((previous) => ({ ...previous, [name]: value }))
   }
 

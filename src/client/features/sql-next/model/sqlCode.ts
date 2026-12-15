@@ -9,5 +9,13 @@ const TEMPORARY_FIELD = '__innblikk_no_fields__'
 
 export const addTemporaryField = (sql: string) => sql.replace(/^(\s*SELECT)(\s+FROM\b)/i, `$1 ${TEMPORARY_FIELD}$2`)
 
+/** Adds `*` after the first SELECT, skipping leading comments. */
+export const addSelectAll = (sql: string) => {
+  const select = /^\s*SELECT\b/i.exec(getSqlCode(sql))
+  if (!select) return sql
+  const end = select.index + select[0].length
+  return `${sql.slice(0, end)} *${sql.slice(end)}`
+}
+
 export const removeTemporaryField = (sql: string) =>
   sql.replace(new RegExp(`^(\\s*SELECT)\\s+\`?${TEMPORARY_FIELD}\`?\\s+FROM\\b`, 'i'), '$1\nFROM')

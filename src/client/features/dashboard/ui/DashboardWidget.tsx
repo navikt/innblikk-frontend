@@ -818,7 +818,7 @@ export const DashboardWidget = ({
           )}
         </div>
         {hasCustomFilters && (
-          <div className="flex flex-wrap items-start gap-4 mb-4">
+          <div className="flex flex-wrap items-end gap-4 mb-4">
             {customFilters.map((filter) => (
               <CustomSqlFilterField
                 key={filter.name}

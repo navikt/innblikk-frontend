@@ -103,6 +103,17 @@ export const getTemplateIssues = (sql: string): string[] => {
   }
   if (nested) issues.push('Valgfrie blokker ([[ … ]]) kan ikke ligge inni hverandre.')
   else if (depth !== 0) issues.push('En valgfri blokk mangler [[ eller ]].')
+  for (const match of bare.matchAll(/\[\[\s*(AND|OR)\b[\s\S]*?\]\]/gi)) {
+    const before = bare.slice(0, match.index)
+    const clauses = [...before.matchAll(/\b(WHERE|HAVING|ON|QUALIFY|SELECT|FROM|GROUP\s+BY|ORDER\s+BY|LIMIT)\b/gi)]
+    const clause = clauses[clauses.length - 1]?.[1].toUpperCase().replace(/\s+/g, ' ')
+    if (clause && !['WHERE', 'HAVING', 'ON', 'QUALIFY'].includes(clause)) {
+      const block = sql.slice(match.index, match.index + match[0].length).trim()
+      issues.push(
+        `«${block}» står etter ${clause}, men ${match[1].toUpperCase()} kan bare brukes etter WHERE, ON eller HAVING. Flytt blokken ned under WHERE-linjen.`,
+      )
+    }
+  }
   return [...new Set(issues)]
 }
 

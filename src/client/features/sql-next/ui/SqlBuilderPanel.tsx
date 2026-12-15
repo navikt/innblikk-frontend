@@ -68,6 +68,7 @@ interface SqlBuilderPanelProps {
   onOpenGroup?: () => void
   onValidate?: () => void
   editorInstanceRef: React.MutableRefObject<MonacoEditorInstance | null>
+  toolbarExtra?: React.ReactNode
 }
 
 const SECTIONS: { id: BlockSectionId; title: string }[] = [
@@ -102,6 +103,7 @@ export default function SqlBuilderPanel({
   onOpenGroup,
   onValidate,
   editorInstanceRef,
+  toolbarExtra,
 }: SqlBuilderPanelProps) {
   const [isDragOver, setIsDragOver] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -252,6 +254,7 @@ export default function SqlBuilderPanel({
             </div>
           )}
           <div role="group" aria-label="Editorhandlinger" className="ml-auto flex shrink-0 items-center gap-1">
+            {toolbarExtra}
             <Button size="xsmall" variant="tertiary" type="button" icon={<PlusIcon aria-hidden />} onClick={onOpenJoin}>
               JOIN tabeller
             </Button>

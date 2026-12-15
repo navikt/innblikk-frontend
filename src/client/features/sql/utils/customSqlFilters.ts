@@ -12,7 +12,7 @@ const SQL_TOKENS =
 export const withoutSqlComments = (sql: string): string =>
   sql.replace(SQL_TOKENS, (token) => (/^(?:--|#|\/\*)/.test(token) ? ' '.repeat(token.length) : token))
 
-export const SQL_FILTER_TYPES = ['text', 'number', 'date', 'boolean'] as const
+export const SQL_FILTER_TYPES = ['text', 'number', 'date', 'select'] as const
 export type SqlFilterType = (typeof SQL_FILTER_TYPES)[number]
 export type SqlFilterPreset = 'period' | 'url_path' | 'website'
 
@@ -23,9 +23,10 @@ export interface SqlFilterConfig {
   type?: SqlFilterType
   column?: string
   multiple?: boolean
+  linked?: boolean
 }
 
-const CONFIG_KEYS = ['label', 'options', 'source', 'type', 'column', 'multiple']
+const CONFIG_KEYS = ['label', 'options', 'source', 'type', 'column', 'multiple', 'linked']
 const COLUMN = /^(?:`[^`]+`|[a-zA-Z_][\w-]*)(?:\.(?:`[^`]+`|[a-zA-Z_][\w-]*))*$/
 
 /** Umami columns that Innblikk suggests when a field filter has the same name. */
@@ -63,10 +64,11 @@ const parseConfig = (text: string): SqlFilterConfig => {
     ('type' in config && !SQL_FILTER_TYPES.some((type) => type === config.type)) ||
     ('column' in config && (typeof config.column !== 'string' || !COLUMN.test(config.column))) ||
     ('multiple' in config && typeof config.multiple !== 'boolean') ||
+    ('linked' in config && typeof config.linked !== 'boolean') ||
     Object.keys(config).some((key) => !CONFIG_KEYS.includes(key))
   ) {
     throw new Error(
-      'Bruk label (tekst), options (liste med tekst), source: "event_name", type (text, number, date eller boolean), column (tabell.kolonne) og/eller multiple (true/false).',
+      'Bruk label (tekst), options (liste med tekst), source: "event_name", type (text, number, date eller select), column (tabell.kolonne), multiple (true/false) og/eller linked (true/false).',
     )
   }
   return config
@@ -106,7 +108,25 @@ export const getFilterPreset = (column?: string): SqlFilterPreset | undefined =>
 }
 
 const isPresetFieldFilter = (sql: string, name: string, config?: SqlFilterConfig) =>
-  Boolean(getFilterPreset(config?.column)) && classifyTemplateVariable(sql, name) === 'field-filter'
+  config?.linked === true &&
+  Boolean(getFilterPreset(config.column)) &&
+  classifyTemplateVariable(sql, name) === 'field-filter'
+
+export interface LinkedFieldFilter {
+  name: string
+  label: string
+  column: string
+  preset: SqlFilterPreset
+}
+
+/** Field filters the user has linked to the page's period, website or URL path. */
+export const getLinkedFieldFilters = (sql: string): LinkedFieldFilter[] =>
+  [...getDirectiveMap(sql)].flatMap(([name, { config }]) => {
+    const preset = getFilterPreset(config.column)
+    return preset && config.column && isPresetFieldFilter(sql, name, config)
+      ? [{ name, label: config.label ?? name.replace(/_/g, ' '), column: config.column, preset }]
+      : []
+  })
 
 export const getCustomSqlVariableNames = (
   sql: string,
@@ -178,7 +198,9 @@ export const getCustomSqlFilters = (sql: string, names = getCustomSqlVariableNam
     if (config.column) filter.column = config.column
     if (config.multiple !== undefined) filter.multiple = config.multiple
     if (kind === 'multi-value' && config.multiple === undefined) filter.multiple = true
-    if (directive?.duplicate) {
+    if (config.type === 'select' && !config.options?.length) {
+      filter.error = `«${filter.label}» er en nedtrekksliste uten valg. Legg til valg i listen under «Sett opp variabler».`
+    } else if (directive?.duplicate) {
       filter.error = `Det finnes flere @filter-kommentarer for ${name}. Behold bare én.`
     } else if (!(kind === 'field-filter' && config.column)) {
       const error = kindError(name, filter.label, kind)
@@ -241,9 +263,7 @@ const toSqlLiteral = (value: string, type?: SqlFilterType): string => {
       return /^-?\d+(?:\.\d+)?$/.test(value) ? value : quote(value)
     case 'date':
       return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `DATE '${value}'` : quote(value)
-    case 'boolean':
-      if (/^(?:true|ja|1)$/i.test(value)) return 'TRUE'
-      if (/^(?:false|nei|0)$/i.test(value)) return 'FALSE'
+    case 'select':
       return quote(value)
     default:
       // No declared type: keep the old behaviour so existing queries render the same.

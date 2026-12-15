@@ -335,19 +335,27 @@ export const sanitizePlaceholders = (
   mode: 'format' | 'parse' = 'format',
 ): { sanitized: string; placeholders: Map<string, string> } => {
   const placeholders = new Map<string, string>()
-  let sanitized = sql
+  let sanitized = mode === 'format' ? normalizeTemplateSyntax(sql) : sql
   let counter = 0
 
   // Replace [[...]] optional blocks with a unique token
   const optionalPattern = mode === 'parse' ? /\[\[[\s\S]*?\]\](?:[ \t]*'(?:''|[^'])*')?/g : /\[\[[^\]]*\]\]/g
   sanitized = sanitized.replace(optionalPattern, (match) => {
     const token = `__METABASE_OPT_${counter++}__`
-    placeholders.set(token, match)
+    const conjunction = /^\[\[\s*(AND|OR)\b/i.exec(match)?.[1]
     if (mode === 'parse') {
-      const conjunction = /^\[\[\s*(AND|OR)\b/i.exec(match)?.[1]
+      placeholders.set(token, match)
       return conjunction ? `${conjunction} ${token}` : `'${token}'`
     }
-    return `/* ${token} */`
+    // Tidy single-line conditions; leave blocks with comments (e.g. `[[ {{x}} --]]` defaults) as written.
+    const tidy = /--|#|\/\*/.test(match)
+      ? match
+      : match
+          .replace(/\s+/g, ' ')
+          .replace(/^\[\[ /, '[[')
+          .replace(/ \]\]$/, ']]')
+    placeholders.set(token, tidy)
+    return conjunction ? `${conjunction.toUpperCase()} ${token}` : `/* ${token} */`
   })
 
   // Replace {{...}} variable placeholders with a unique token

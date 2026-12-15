@@ -3,6 +3,7 @@ import {
   getCustomSqlFilterInputMessage,
   getCustomSqlFilters,
   getCustomSqlVariableNames,
+  getLinkedFieldFilters,
   getSqlTemplateIssues,
   parseCustomSqlFilterValues,
   replaceCustomSqlVariables,
@@ -133,8 +134,7 @@ describe('typed and Metabase-style SQL filters', () => {
     ['text', '007', "a = '007'"],
     ['number', '007', 'a = 007'],
     ['date', '2026-02-03', "a = DATE '2026-02-03'"],
-    ['boolean', 'ja', 'a = TRUE'],
-    ['boolean', 'false', 'a = FALSE'],
+    ['select', '42', "a = '42'"],
   ])('renders a %s value (%s) by declared type', (type, value, expected) => {
     const sql = `-- @filter x {"type":"${type}"}\nWHERE a = {{x}}`
     expect(replaceCustomSqlVariables(sql, ['x'], { x: value })).toContain(expected)
@@ -172,9 +172,9 @@ describe('typed and Metabase-style SQL filters', () => {
 
   it('maps period, website and URL path field filters to the page filters by column, not by name', () => {
     const sql = [
-      '-- @filter dato {"column":"e.created_at"}',
-      '-- @filter side {"column":"e.website_id"}',
-      '-- @filter sti {"column":"e.url_path"}',
+      '-- @filter dato {"column":"e.created_at","linked":true}',
+      '-- @filter side {"column":"e.website_id","linked":true}',
+      '-- @filter sti {"column":"e.url_path","linked":true}',
       'SELECT 1 FROM t e WHERE {{side}} [[AND {{dato}}]] [[AND {{sti}}]]',
     ].join('\n')
     expect(getCustomSqlVariableNames(sql)).toEqual([])
@@ -209,5 +209,29 @@ describe('typed and Metabase-style SQL filters', () => {
     expect(upsertSqlFilterDirective(once, 'x', { label: undefined, type: undefined })).toBe(
       'SELECT 1\nWHERE a = {{x}} AND b = {{y}}',
     )
+  })
+})
+
+describe('select filters', () => {
+  it('requires options and renders the chosen option as text', () => {
+    expect(getCustomSqlFilters('-- @filter x {"type":"select"}\nWHERE a = {{x}}')[0].error).toContain('uten valg')
+    const sql = '-- @filter x {"type":"select","options":["mobile","desktop"]}\nWHERE a = {{x}}'
+    expect(getCustomSqlFilters(sql)[0]).toMatchObject({ type: 'select', options: ['mobile', 'desktop'] })
+    expect(getCustomSqlFilters(sql)[0].error).toBeUndefined()
+    expect(replaceCustomSqlVariables(sql, ['x'], { x: 'mobile' })).toContain("a = 'mobile'")
+  })
+})
+
+describe('linking field filters to page filters', () => {
+  it('keeps a url_path/created_at field filter as a normal variable until linked', () => {
+    const sql = '-- @filter things {"type":"text","column":"url_path"}\nSELECT 1 FROM t WHERE TRUE [[AND {{things}}]]'
+    expect(getCustomSqlVariableNames(sql)).toEqual(['things'])
+    expect(getLinkedFieldFilters(sql)).toEqual([])
+    expect(replaceCustomSqlVariables(sql, ['things'], { things: '/a' })).toContain("AND url_path = '/a'")
+    const linked = upsertSqlFilterDirective(sql, 'things', { linked: true })
+    expect(getCustomSqlVariableNames(linked)).toEqual([])
+    expect(getLinkedFieldFilters(linked)).toEqual([
+      { name: 'things', label: 'things', column: 'url_path', preset: 'url_path' },
+    ])
   })
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CustomSqlFilterField from './CustomSqlFilterField'
 import type { CustomSqlFilter } from '../../sql/utils/customSqlFilters'
@@ -135,5 +135,64 @@ describe('custom SQL filter fields', () => {
     expect(screen.getByText('Velg en nettside for å hente forslag.')).toBeInTheDocument()
     rerender(<CustomSqlFilterField {...props} websiteIds={['first']} dateRange={{ from: undefined, to: undefined }} />)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('CustomSqlFilterField date type', () => {
+  it('uses a date picker and reports ISO dates', () => {
+    const onChange = vi.fn()
+    render(
+      <CustomSqlFilterField
+        filter={{ name: 'dag', label: 'Dag', optional: false, type: 'date' }}
+        value=""
+        onChange={onChange}
+        websiteIds={[]}
+        dateRange={{ from: undefined, to: undefined }}
+      />,
+    )
+    const input = screen.getByLabelText('Dag')
+    fireEvent.change(input, { target: { value: '03.02.2026' } })
+    fireEvent.blur(input)
+    expect(onChange).toHaveBeenLastCalledWith('2026-02-03')
+  })
+})
+
+describe('CustomSqlFilterField select type', () => {
+  it('offers only the defined options', () => {
+    const onChange = vi.fn()
+    render(
+      <CustomSqlFilterField
+        filter={{ name: 'enhet', label: 'Enhet', optional: true, type: 'select', options: ['mobile', 'desktop'] }}
+        value=""
+        onChange={onChange}
+        websiteIds={[]}
+        dateRange={{ from: undefined, to: undefined }}
+      />,
+    )
+    const select = screen.getByLabelText('Enhet')
+    expect(Array.from((select as HTMLSelectElement).options).map((option) => option.value)).toEqual([
+      '',
+      'mobile',
+      'desktop',
+    ])
+    fireEvent.change(select, { target: { value: 'desktop' } })
+    expect(onChange).toHaveBeenCalledWith('desktop')
+  })
+})
+
+describe('CustomSqlFilterField multiple values', () => {
+  it('shows chosen values as chips instead of a comma-separated text field', () => {
+    render(
+      <CustomSqlFilterField
+        filter={{ name: 'sti', label: 'Sti', optional: true, multiple: true }}
+        value="/a, /b"
+        onChange={vi.fn()}
+        websiteIds={[]}
+        dateRange={{ from: undefined, to: undefined }}
+      />,
+    )
+    expect(screen.getByRole('combobox', { name: 'Sti' })).toBeInTheDocument()
+    expect(screen.getByText('/a')).toBeInTheDocument()
+    expect(screen.getByText('/b')).toBeInTheDocument()
   })
 })
