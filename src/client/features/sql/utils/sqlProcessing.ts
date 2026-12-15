@@ -1,7 +1,8 @@
 import { subDays, format } from 'date-fns'
 import { getGcpProjectId } from './formatters'
 import type { Website } from '../model/types'
-import { applyOptionalCustomFilters, replaceCustomSqlVariables } from './customSqlFilters'
+import { applyFieldFilterPresets, applyOptionalCustomFilters, replaceCustomSqlVariables } from './customSqlFilters'
+import { normalizeTemplateSyntax } from './metabaseTemplate'
 import { getUmamiDataset, getUmamiViewsDataset } from '../../../shared/lib/runtimeConfig'
 
 interface SqlFilterContext {
@@ -93,7 +94,16 @@ export const replaceDateFilterPlaceholders = (
   )
 }
 
-export const applyUrlFiltersToSql = (sql: string, ctx: SqlFilterContext): string => {
+export const applyUrlFiltersToSql = (rawSql: string, ctx: SqlFilterContext): string => {
+  const pathSource = ctx.urlPathFromUrl || ctx.urlPath
+  const bounds = getSqlDateBounds(ctx.dateRange)
+  const sql = applyFieldFilterPresets(normalizeTemplateSyntax(rawSql), {
+    fromSql: bounds.fromSql,
+    toSql: bounds.toSql,
+    websiteIds: ctx.websiteIds?.length ? ctx.websiteIds : [ctx.websiteIdState],
+    urlPaths: pathSource ? pathSource.split(',').filter(Boolean) : [],
+    pathOperator: ctx.pathOperatorFromUrl === 'starts-with' ? 'starts-with' : 'equals',
+  })
   let processedSql = applyWebsiteIdOnly(
     applyOptionalCustomFilters(sql, ctx.customVariables, ctx.customVariableValues),
     ctx.websiteIdState,
@@ -119,7 +129,6 @@ export const applyUrlFiltersToSql = (sql: string, ctx: SqlFilterContext): string
   processedSql = applyWebsiteDomain(processedSql, ctx.selectedWebsite?.domain)
 
   // URL path substitution (Metabase style [[ {{url_sti}} --]] '/' or [[ {{url_path}} --]] '/')
-  const pathSource = ctx.urlPathFromUrl || ctx.urlPath
   const directUrlVarPattern = /\{\{\s*url_(?:sti|path)\s*\}\}/gi
   if (pathSource) {
     const paths = pathSource.split(',').filter(Boolean)
@@ -326,19 +335,27 @@ export const sanitizePlaceholders = (
   mode: 'format' | 'parse' = 'format',
 ): { sanitized: string; placeholders: Map<string, string> } => {
   const placeholders = new Map<string, string>()
-  let sanitized = sql
+  let sanitized = mode === 'format' ? normalizeTemplateSyntax(sql) : sql
   let counter = 0
 
   // Replace [[...]] optional blocks with a unique token
   const optionalPattern = mode === 'parse' ? /\[\[[\s\S]*?\]\](?:[ \t]*'(?:''|[^'])*')?/g : /\[\[[^\]]*\]\]/g
   sanitized = sanitized.replace(optionalPattern, (match) => {
     const token = `__METABASE_OPT_${counter++}__`
-    placeholders.set(token, match)
+    const conjunction = /^\[\[\s*(AND|OR)\b/i.exec(match)?.[1]
     if (mode === 'parse') {
-      const conjunction = /^\[\[\s*(AND|OR)\b/i.exec(match)?.[1]
+      placeholders.set(token, match)
       return conjunction ? `${conjunction} ${token}` : `'${token}'`
     }
-    return `/* ${token} */`
+    // Tidy single-line conditions; leave blocks with comments (e.g. `[[ {{x}} --]]` defaults) as written.
+    const tidy = /--|#|\/\*/.test(match)
+      ? match
+      : match
+          .replace(/\s+/g, ' ')
+          .replace(/^\[\[ /, '[[')
+          .replace(/ \]\]$/, ']]')
+    placeholders.set(token, tidy)
+    return conjunction ? `${conjunction.toUpperCase()} ${token}` : `/* ${token} */`
   })
 
   // Replace {{...}} variable placeholders with a unique token

@@ -3,7 +3,11 @@ import {
   getCustomSqlFilterInputMessage,
   getCustomSqlFilters,
   getCustomSqlVariableNames,
+  getLinkedFieldFilters,
+  getSqlTemplateIssues,
   parseCustomSqlFilterValues,
+  replaceCustomSqlVariables,
+  upsertSqlFilterDirective,
 } from './customSqlFilters'
 import { applyUrlFiltersToSql } from './sqlProcessing'
 
@@ -111,5 +115,123 @@ describe('custom SQL filters', () => {
         customVariableValues: {},
       }),
     ).toBe('WHERE 1=1 ')
+  })
+})
+
+const context = {
+  websiteIdState: 'site',
+  selectedWebsite: null,
+  urlPathFromUrl: null,
+  urlPath: '',
+  pathOperatorFromUrl: null,
+  dateRange: { from: new Date('2026-01-01T12:00:00Z'), to: new Date('2026-01-31T12:00:00Z') },
+  customVariables: [] as string[],
+  customVariableValues: {} as Record<string, string>,
+}
+
+describe('typed and Metabase-style SQL filters', () => {
+  it.each([
+    ['text', '007', "a = '007'"],
+    ['number', '007', 'a = 007'],
+    ['date', '2026-02-03', "a = DATE '2026-02-03'"],
+    ['select', '42', "a = '42'"],
+  ])('renders a %s value (%s) by declared type', (type, value, expected) => {
+    const sql = `-- @filter x {"type":"${type}"}\nWHERE a = {{x}}`
+    expect(replaceCustomSqlVariables(sql, ['x'], { x: value })).toContain(expected)
+  })
+
+  it('renders multi-value lists for IN and when multiple is set', () => {
+    expect(replaceCustomSqlVariables('WHERE a IN ({{x}})', ['x'], { x: 'a, b' })).toBe("WHERE a IN ('a', 'b')")
+    expect(
+      replaceCustomSqlVariables('-- @filter x {"multiple":false}\nWHERE a IN ({{x}})', ['x'], { x: 'a, b' }),
+    ).toContain("IN ('a, b')")
+  })
+
+  it('renders a generic field filter against its configured column', () => {
+    const sql = '-- @filter enhet {"column":"s.device","multiple":true}\nWHERE TRUE [[AND {{enhet}}]]'
+    expect(
+      applyUrlFiltersToSql(sql, { ...context, customVariables: ['enhet'], customVariableValues: { enhet: 'mobile' } }),
+    ).toContain("AND s.device = 'mobile'")
+    expect(
+      applyUrlFiltersToSql(sql, { ...context, customVariables: ['enhet'], customVariableValues: { enhet: 'a,b' } }),
+    ).toContain("AND s.device IN ('a', 'b')")
+    expect(applyUrlFiltersToSql(sql, { ...context, customVariables: ['enhet'] })).not.toContain('enhet}}')
+  })
+
+  it('requires a column for field filters and suggests known columns', () => {
+    const [filter] = getCustomSqlFilters('WHERE {{event_name}}')
+    expect(filter.kind).toBe('field-filter')
+    expect(filter.error).toContain('{"column":"event_name"}')
+    expect(getCustomSqlFilterInputMessage([filter], { event_name: 'x' })).toContain('feltfilter')
+  })
+
+  it('flags unsupported time grouping and table variables', () => {
+    expect(getCustomSqlFilters('SELECT {{g}}, COUNT(*) FROM t GROUP BY {{g}}')[0].error).toContain('tidsgruppering')
+    expect(getCustomSqlFilters('SELECT * FROM {{t}}')[0].error).toContain('tabellvariabel')
+  })
+
+  it('maps period, website and URL path field filters to the page filters by column, not by name', () => {
+    const sql = [
+      '-- @filter dato {"column":"e.created_at","linked":true}',
+      '-- @filter side {"column":"e.website_id","linked":true}',
+      '-- @filter sti {"column":"e.url_path","linked":true}',
+      'SELECT 1 FROM t e WHERE {{side}} [[AND {{dato}}]] [[AND {{sti}}]]',
+    ].join('\n')
+    expect(getCustomSqlVariableNames(sql)).toEqual([])
+    const processed = applyUrlFiltersToSql(sql, { ...context, urlPath: '/a' })
+    expect(processed).toContain("WHERE e.website_id = 'site'")
+    expect(processed).toMatch(/AND e\.created_at BETWEEN TIMESTAMP/)
+    expect(processed).toContain("AND (e.url_path = '/a' OR e.url_path LIKE '/a?%')")
+    expect(applyUrlFiltersToSql(sql, context)).not.toMatch(/AND \(?e\.url_path/)
+  })
+
+  it('keeps legacy created_at handling, and treats created_at as a normal field when used as a value', () => {
+    expect(applyUrlFiltersToSql('SELECT 1 FROM t WHERE {{ created_at }}', context)).toMatch(
+      /WHERE TRUE AND .*created_at BETWEEN TIMESTAMP/,
+    )
+    expect(getCustomSqlVariableNames('WHERE d > {{created_at}}')).toEqual(['created_at'])
+  })
+
+  it('blocks Metabase references, orphan and duplicate directives', () => {
+    expect(getCustomSqlFilterInputMessage([], {}, 'SELECT * FROM {{#5}}')).toContain('#5')
+    expect(getSqlTemplateIssues('-- @filter gone {"label":"x"}\nSELECT 1')[0]).toContain('«gone»')
+    const sql = '-- @filter x {"label":"a"}\n-- @filter x {"label":"b"}\nWHERE a = {{x}}'
+    expect(getCustomSqlFilters(sql)[0].error).toContain('flere @filter')
+  })
+
+  it('writes directives as a preamble and merges with existing config', () => {
+    const sql = 'SELECT 1\n-- @filter x {"label":"X"}\nWHERE a = {{x}} AND b = {{y}}'
+    const once = upsertSqlFilterDirective(sql, 'x', { type: 'number' })
+    expect(once).toBe('-- @filter x {"label":"X","type":"number"}\nSELECT 1\nWHERE a = {{x}} AND b = {{y}}')
+    expect(upsertSqlFilterDirective(once, 'y', { type: 'text' })).toBe(
+      '-- @filter x {"label":"X","type":"number"}\n-- @filter y {"type":"text"}\nSELECT 1\nWHERE a = {{x}} AND b = {{y}}',
+    )
+    expect(upsertSqlFilterDirective(once, 'x', { label: undefined, type: undefined })).toBe(
+      'SELECT 1\nWHERE a = {{x}} AND b = {{y}}',
+    )
+  })
+})
+
+describe('select filters', () => {
+  it('requires options and renders the chosen option as text', () => {
+    expect(getCustomSqlFilters('-- @filter x {"type":"select"}\nWHERE a = {{x}}')[0].error).toContain('uten valg')
+    const sql = '-- @filter x {"type":"select","options":["mobile","desktop"]}\nWHERE a = {{x}}'
+    expect(getCustomSqlFilters(sql)[0]).toMatchObject({ type: 'select', options: ['mobile', 'desktop'] })
+    expect(getCustomSqlFilters(sql)[0].error).toBeUndefined()
+    expect(replaceCustomSqlVariables(sql, ['x'], { x: 'mobile' })).toContain("a = 'mobile'")
+  })
+})
+
+describe('linking field filters to page filters', () => {
+  it('keeps a url_path/created_at field filter as a normal variable until linked', () => {
+    const sql = '-- @filter things {"type":"text","column":"url_path"}\nSELECT 1 FROM t WHERE TRUE [[AND {{things}}]]'
+    expect(getCustomSqlVariableNames(sql)).toEqual(['things'])
+    expect(getLinkedFieldFilters(sql)).toEqual([])
+    expect(replaceCustomSqlVariables(sql, ['things'], { things: '/a' })).toContain("AND url_path = '/a'")
+    const linked = upsertSqlFilterDirective(sql, 'things', { linked: true })
+    expect(getCustomSqlVariableNames(linked)).toEqual([])
+    expect(getLinkedFieldFilters(linked)).toEqual([
+      { name: 'things', label: 'things', column: 'url_path', preset: 'url_path' },
+    ])
   })
 })

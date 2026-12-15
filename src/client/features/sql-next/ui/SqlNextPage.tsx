@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, BodyShort, Button, Heading, Modal, ReadMore, TextField } from '@navikt/ds-react'
+import { Alert, BodyShort, Button, Heading, Link, Modal, ReadMore, TextField } from '@navikt/ds-react'
+import { SnippetBlock } from '../../settings/ui/SnippetBlock'
+import { CogIcon } from '@navikt/aksel-icons'
 import { PageHeader } from '../../../shared/ui/theme/PageHeader/PageHeader.tsx'
 import { AppBlock } from '../../../shared/ui/theme/AppBlock/AppBlock.tsx'
 import { WebsiteSelect } from '../../../shared/ui/WebsiteSelect.tsx'
@@ -10,6 +12,9 @@ import SqlResultsSection from '../../sql/ui/SqlResultsSection'
 import { MORE_ROWS, useSqlNextEditor } from '../hooks/useSqlNextEditor'
 import type { MonacoEditorInstance } from '../model/types'
 import ErDiagramAccordion from './ErDiagramAccordion.tsx'
+import SqlVariablesPanel from './SqlVariablesPanel'
+import { addSelectAll } from '../model/sqlCode'
+import { getLinkedFieldFilters, getSqlTemplateIssues } from '../../sql/utils/customSqlFilters'
 import SqlBuilderPanel from './SqlBuilderPanel'
 import JoinQueryDialog, { type JoinTableId } from './JoinQueryDialog'
 import GroupQueryDialog from './GroupQueryDialog'
@@ -22,6 +27,13 @@ import { getGroupBySimplification } from '../model/groupBySimplification'
 import CustomSqlFilterField from './CustomSqlFilterField'
 
 const JOIN_HINT_DELAY_MS = 1000
+
+const VARIABLE_GUIDE_SQL = `-- @filter dato {"column":"e.created_at","linked":true}
+-- @filter enhet {"label":"Enhet","options":["mobile","desktop"]}
+SELECT COUNT(*)
+FROM \`umami_views.event\` e
+WHERE {{dato}}
+  [[AND device = {{enhet}}]]`
 
 export default function SqlNextPage() {
   const projectId = getGcpProjectId()
@@ -74,6 +86,8 @@ export default function SqlNextPage() {
 
     setUrlPath,
     handleCustomVariableChange,
+    handleCustomFilterConfigChange,
+    handleFixSingleBraces,
     handleQueryChange,
     handleWebsiteIdsChange,
     handleUpgradeTables,
@@ -99,7 +113,18 @@ export default function SqlNextPage() {
 
   const queryError = filterInputMessage ? null : (error ?? dryRunError)
   const showWebsiteFilter = hasWebsiteIdPlaceholder || hasNettsidePlaceholder
-  const showFilterBar = showWebsiteFilter || hasPeriodPlaceholder || hasUrlPathFilter || customVariables.length > 0
+  const templateIssues = getSqlTemplateIssues(query)
+  const linkedFilterCount = getLinkedFieldFilters(query).length
+  const needsVariableSetup = templateIssues.length > 0 || customFilters.some((filter) => filter.error)
+  const [variablesOpen, setVariablesOpen] = useState(false)
+  const hasVariableSetup = customFilters.length > 0 || templateIssues.length > 0 || linkedFilterCount > 0
+  const showFilterBar =
+    showWebsiteFilter ||
+    hasPeriodPlaceholder ||
+    hasUrlPathFilter ||
+    customVariables.length > 0 ||
+    templateIssues.length > 0 ||
+    linkedFilterCount > 0
   const groupBySimplification =
     estimate && !queryError && !loading && !estimating ? getGroupBySimplification(query) : null
   const commaFix = queryError ? getSqlCommaFix(query) : null
@@ -154,7 +179,7 @@ export default function SqlNextPage() {
             <div className="rounded-lg border border-[var(--ax-border-neutral-subtle)] bg-[var(--ax-bg-default)] p-3.5">
               <div className="flex flex-wrap items-start gap-4">
                 {showWebsiteFilter && (
-                  <div className="flex-1 min-w-[260px]">
+                  <div className="w-full sm:w-auto sm:grow-[3] sm:basis-80 sm:max-w-2xl min-w-0">
                     <WebsiteSelect
                       websites={availableWebsites}
                       selectedId={websiteIds[0] ?? null}
@@ -169,7 +194,7 @@ export default function SqlNextPage() {
                 )}
 
                 {hasPeriodPlaceholder && (
-                  <div className="flex-1 min-w-[240px]">
+                  <div className="w-full sm:w-auto sm:grow sm:basis-60 sm:max-w-sm min-w-0">
                     <PeriodPicker
                       period={period}
                       onPeriodChange={handlePeriodChange}
@@ -182,7 +207,7 @@ export default function SqlNextPage() {
                 )}
 
                 {hasUrlPathFilter && (
-                  <div className="min-w-[200px]">
+                  <div className="w-full sm:w-auto sm:grow sm:basis-56 sm:max-w-sm min-w-0">
                     <TextField
                       label="Sidesti (URL)"
                       size="small"
@@ -198,39 +223,88 @@ export default function SqlNextPage() {
                     filter={filter}
                     value={customVariableValues[filter.name] || ''}
                     onChange={(value) => handleCustomVariableChange(filter.name, value)}
+                    setupInPanel
                     websiteIds={websiteIds}
                     dateRange={dateRange}
                   />
                 ))}
               </div>
-              {customFilters.length > 0 && (
-                <ReadMore header="Tilpass SQL-filtre" size="small" className="mt-3">
-                  <BodyShort size="small">
-                    Bruk doble hakeparenteser for valgfrie filtre. Når feltet er tomt, utelates hele blokken. Uten
-                    hakeparenteser må feltet fylles ut. Hendelsesnavn foreslås fra valgte nettsider og periode. Velg et
-                    forslag eller skriv en verdi i nedtrekksfelt.
-                  </BodyShort>
-                  <pre className="whitespace-pre-wrap text-sm my-2">
-                    {'-- @filter event_name {"label":"Hendelse"}\n[[AND event_name = {{event_name}}]]'}
-                  </pre>
-                  <BodyShort size="small">
-                    Etiketter og egne forslag kan angis i en SQL-kommentar. Forslag begrenser ikke hvilke verdier du kan
-                    skrive.
-                  </BodyShort>
-                  <pre className="whitespace-pre-wrap text-sm my-2">
-                    {'-- @filter device {"label":"Enhet","options":["mobile","desktop"]}\n[[AND device = {{device}}]]'}
-                  </pre>
-                </ReadMore>
+              {hasVariableSetup && (
+                <Button
+                  type="button"
+                  size="small"
+                  variant={needsVariableSetup ? 'primary' : 'tertiary'}
+                  icon={<CogIcon aria-hidden />}
+                  className="mt-3"
+                  onClick={() => setVariablesOpen(true)}
+                >
+                  {needsVariableSetup ? 'Sett opp variabler' : 'Variabler'}
+                </Button>
               )}
             </div>
           )}
 
-          {/* Collapsible ER-diagram and table reference */}
-          <ErDiagramAccordion projectId={projectId} onOpenJoin={setJoinTableId} onInsertSnippet={handleInsertSnippet} />
+          <Modal
+            open={variablesOpen}
+            onClose={() => setVariablesOpen(false)}
+            header={{ heading: 'Variabler' }}
+            width="medium"
+          >
+            <Modal.Body>
+              <SqlVariablesPanel
+                projectId={projectId}
+                query={query}
+                filters={customFilters}
+                onConfigChange={handleCustomFilterConfigChange}
+                onFixSingleBraces={handleFixSingleBraces}
+              />
+              <div className="mt-6 border-t border-[var(--ax-border-neutral-subtle)] pt-4">
+                <Heading level="3" size="xsmall" spacing>
+                  Slik skriver du filtre i SQL
+                </Heading>
+                <BodyShort size="small" spacing>
+                  Innblikk støtter variabelsyntaksen fra Metabase, så spørringer kan kopieres mellom dem. Bruk doble
+                  hakeparenteser for valgfrie filtre: når feltet er tomt, utelates hele blokken. Innstillingene over
+                  lagres som <code>-- @filter</code>-kommentarer øverst i SQL-en, så de følger med når du deler
+                  spørringen.
+                </BodyShort>
+                <SnippetBlock language="sql" text={VARIABLE_GUIDE_SQL} />
+                <BodyShort size="small" className="mt-3">
+                  Les mer hos Metabase:{' '}
+                  <Link
+                    href="https://www.metabase.com/docs/latest/questions/native-editor/basic-sql-parameters"
+                    target="_blank"
+                  >
+                    variabler
+                  </Link>
+                  ,{' '}
+                  <Link
+                    href="https://www.metabase.com/docs/latest/questions/native-editor/field-filters"
+                    target="_blank"
+                  >
+                    feltfiltre
+                  </Link>{' '}
+                  og{' '}
+                  <Link
+                    href="https://www.metabase.com/docs/latest/questions/native-editor/optional-variables"
+                    target="_blank"
+                  >
+                    valgfrie blokker
+                  </Link>{' '}
+                  (åpnes i ny fane).
+                </BodyShort>
+              </div>
+            </Modal.Body>
+            <Modal.Footer>
+              <Button type="button" onClick={() => setVariablesOpen(false)}>
+                Ferdig
+              </Button>
+            </Modal.Footer>
+          </Modal>
 
           {/* Side-by-side Builder + Results */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-            <div className="xl:col-span-6">
+          <div className="flex flex-col gap-4">
+            <div className="min-w-0">
               <SqlBuilderPanel
                 projectId={projectId}
                 selectedWebsiteId={selectedWebsite?.id || websiteId}
@@ -259,10 +333,17 @@ export default function SqlNextPage() {
                 onOpenJoin={() => setJoinTableId('session')}
                 onOpenGroup={() => setShowGroupDialog(true)}
                 editorInstanceRef={editorInstanceRef}
+                toolbarExtra={
+                  <ErDiagramAccordion
+                    projectId={projectId}
+                    onOpenJoin={setJoinTableId}
+                    onInsertSnippet={handleInsertSnippet}
+                  />
+                }
               />
             </div>
 
-            <div className="xl:col-span-6 min-w-0 flex flex-col gap-3">
+            <div className="min-w-0 flex flex-col gap-3">
               {isHighCost && (
                 <Alert
                   variant={
@@ -331,7 +412,7 @@ export default function SqlNextPage() {
                       size="small"
                       variant="secondary"
                       type="button"
-                      onClick={() => handleQueryChange(query.replace(/^(\s*SELECT)\b/i, '$1 *'))}
+                      onClick={() => handleQueryChange(addSelectAll(query))}
                     >
                       Legg til * (alle felt)
                     </Button>

@@ -1,6 +1,31 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, TextField, UNSAFE_Combobox } from '@navikt/ds-react'
+import { Alert, Button, DatePicker, Select, TextField, UNSAFE_Combobox, useDatepicker } from '@navikt/ds-react'
+import { format, isValid, parseISO } from 'date-fns'
+import { splitMultipleValues } from '../../sql/utils/customSqlFilters'
 import type { CustomSqlFilter } from '../../sql/utils/customSqlFilters'
+
+function DateValueField({
+  label,
+  value,
+  onChange,
+  error,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  error?: string
+}) {
+  const parsed = value ? parseISO(value) : undefined
+  const { datepickerProps, inputProps } = useDatepicker({
+    defaultSelected: parsed && isValid(parsed) ? parsed : undefined,
+    onDateChange: (date) => onChange(date ? format(date, 'yyyy-MM-dd') : ''),
+  })
+  return (
+    <DatePicker {...datepickerProps} strategy="fixed">
+      <DatePicker.Input {...inputProps} label={label} size="small" error={error} />
+    </DatePicker>
+  )
+}
 
 interface Props {
   filter: CustomSqlFilter
@@ -8,9 +33,11 @@ interface Props {
   onChange: (value: string) => void
   websiteIds: string[]
   dateRange: { from: Date | undefined; to: Date | undefined }
+  setupInPanel?: boolean
 }
 
-export default function CustomSqlFilterField({ filter, value, onChange, websiteIds, dateRange }: Props) {
+export default function CustomSqlFilterField({ filter, value, onChange, websiteIds, dateRange, setupInPanel }: Props) {
+  const fieldError = setupInPanel && filter.error ? 'Må settes opp – trykk «Sett opp variabler»' : filter.error
   const [search, setSearch] = useState('')
   const [activated, setActivated] = useState(false)
   const [result, setResult] = useState<{ key: string; events: string[]; error?: string } | null>(null)
@@ -80,14 +107,18 @@ export default function CustomSqlFilterField({ filter, value, onChange, websiteI
     return () => controller.abort()
   }, [canLoad, requestKey, websiteKey, from, to])
 
-  const hasSuggestions = filter.options !== undefined || needsEvents
+  const isSelect = filter.type === 'select'
+  const hasSuggestions = !isSelect && (filter.options !== undefined || needsEvents)
 
   return (
     <div
-      className="min-w-[220px] max-w-sm focus-within:relative focus-within:z-10"
+      className={`w-full sm:w-auto min-w-0 focus-within:relative focus-within:z-10 ${
+        filter.multiple ? 'sm:grow-[2] sm:basis-72 sm:max-w-xl' : 'sm:grow sm:basis-56 sm:max-w-sm'
+      }`}
       onKeyDownCapture={(event) => {
         if (
           hasSuggestions &&
+          !filter.multiple &&
           event.key === 'Backspace' &&
           event.target instanceof HTMLInputElement &&
           value &&
@@ -98,20 +129,25 @@ export default function CustomSqlFilterField({ filter, value, onChange, websiteI
         }
       }}
     >
-      {hasSuggestions ? (
+      {hasSuggestions || filter.multiple ? (
         <>
           <UNSAFE_Combobox
             label={filter.label}
             size="small"
+            isMultiSelect={filter.multiple}
             options={filter.options ?? events}
-            selectedOptions={value ? [value] : []}
+            selectedOptions={filter.multiple ? splitMultipleValues(value) : value ? [value] : []}
             value={search}
             onChange={setSearch}
-            onToggleSelected={(option, selected) => onChange(selected ? option : '')}
+            onToggleSelected={(option, selected) => {
+              if (!filter.multiple) return onChange(selected ? option : '')
+              const current = splitMultipleValues(value).filter((item) => item !== option)
+              onChange((selected ? [...current, option] : current).join(', '))
+            }}
             onFocus={() => setActivated(true)}
             isLoading={loading}
-            allowNewValues
-            error={filter.error}
+            allowNewValues={!isSelect}
+            error={fieldError}
           />
           {needsEvents && !websiteKey && <p className="text-sm mt-1">Velg en nettside for å hente forslag.</p>}
           {error && (
@@ -128,13 +164,31 @@ export default function CustomSqlFilterField({ filter, value, onChange, websiteI
             </Alert>
           )}
         </>
-      ) : (
-        <TextField
+      ) : filter.type === 'date' && !filter.multiple ? (
+        <DateValueField label={filter.label} value={value} onChange={onChange} error={fieldError} />
+      ) : isSelect ? (
+        <Select
           label={filter.label}
           size="small"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          error={filter.error}
+          error={fieldError}
+        >
+          <option value="">Velg</option>
+          {(filter.options ?? []).map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        <TextField
+          label={filter.label}
+          size="small"
+          type={filter.type === 'number' ? 'number' : 'text'}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          error={fieldError}
         />
       )}
     </div>

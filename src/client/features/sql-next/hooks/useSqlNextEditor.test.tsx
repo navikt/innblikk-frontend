@@ -16,63 +16,28 @@ const TEMPLATED_EVENT_SQL =
   "SELECT event_name FROM `test-project.umami_views.event` WHERE website_id = '{{website_id}}' [[AND {{created_at}}]]"
 
 describe('SQL editor actions', () => {
-  it('runs a restored query when a custom filter is chosen, but never runs subsequent SQL text edits automatically', async () => {
+  it('never runs automatically when filter values change; only on request', async () => {
     vi.useFakeTimers()
     const sql = `${TEMPLATED_EVENT_SQL} AND event_name = {{event}}`
     window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
     const { result } = renderHook(() => useSqlNextEditor(), {
       wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
     })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
-    })
-    expect(executeQueryApi).not.toHaveBeenCalled()
     act(() => result.current.handleCustomVariableChange('event', 'paid'))
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(300)
+      await result.current.executeQuery()
     })
     expect(executeQueryApi).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("event_name = 'paid'"), {
       maxRows: PREVIEW_ROWS,
     })
     act(() => {
       result.current.handleCustomVariableChange('event', 'signup')
-      result.current.handleQueryChange(`${sql} LIMIT 20`)
+      result.current.handlePeriodChange('last_28_days')
+      result.current.handleWebsiteIdsChange(['second'])
     })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
+      await vi.advanceTimersByTimeAsync(2000)
     })
-    expect(executeQueryApi).toHaveBeenCalledOnce()
-    act(() => result.current.handleCustomVariableChange('event', 'manual'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300)
-    })
-    expect(executeQueryApi).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(executeQueryApi).mock.calls[1][0]).toContain("event_name = 'manual' LIMIT 20")
-  })
-
-  it('waits for all required custom filters and never sends an incomplete query when one is cleared', async () => {
-    vi.useFakeTimers()
-    const sql = `${TEMPLATED_EVENT_SQL} AND event_name = {{event}} AND count > {{minimum}}`
-    window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
-    const { result } = renderHook(() => useSqlNextEditor(), {
-      wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
-    })
-    act(() => result.current.handleCustomVariableChange('event', 'paid'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
-    })
-    expect(estimateQueryCost).not.toHaveBeenCalled()
-    act(() => result.current.handleCustomVariableChange('minimum', '5'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300)
-    })
-    expect(executeQueryApi).toHaveBeenCalledOnce()
-    act(() => result.current.handleCustomVariableChange('event', ''))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
-    })
-    expect(result.current.filterInputMessage).toContain('«event»')
-    expect(result.current.error).toBeNull()
     expect(executeQueryApi).toHaveBeenCalledOnce()
   })
 
@@ -207,7 +172,7 @@ describe('SQL editor actions', () => {
       result.current.shareQuery()
     })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(400)
+      await vi.advanceTimersByTimeAsync(1000)
     })
     expect(executeQueryApi).toHaveBeenCalledExactlyOnceWith(sql, { maxRows: PREVIEW_ROWS })
     expect(new URL(clipboard.writeText.mock.calls[0][0] as string).searchParams.has('automaticFilters')).toBe(false)
@@ -334,157 +299,6 @@ describe('SQL editor actions', () => {
     })
     expect(result.current.showConfirmModal).toBe(confirm)
     expect(executeQueryApi).toHaveBeenCalledTimes(confirm ? 0 : 1)
-  })
-
-  it('does not repeat a manual run started during the filter debounce', async () => {
-    vi.useFakeTimers()
-    try {
-      const sql = TEMPLATED_EVENT_SQL
-      window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
-      const { result } = renderHook(() => useSqlNextEditor(), {
-        wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
-      })
-      await act(async () => {
-        await result.current.executeQuery()
-      })
-      act(() => result.current.handlePeriodChange('last_28_days'))
-      await act(async () => {
-        await result.current.executeQuery()
-      })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(400)
-      })
-      expect(executeQueryApi).toHaveBeenCalledTimes(2)
-      expect(estimateQueryCost).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it.each([false, true])(
-    'does not run unvalidated SQL on filter changes, with previous results: %s',
-    async (previousResults) => {
-      vi.useFakeTimers()
-      try {
-        const sql = TEMPLATED_EVENT_SQL
-        window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
-        const { result } = renderHook(() => useSqlNextEditor(), {
-          wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
-        })
-        if (previousResults) {
-          await act(async () => {
-            await result.current.executeQuery()
-          })
-          act(() => result.current.handleQueryChange('SELECT browser FROM `test-project.umami_views.session`'))
-        }
-        act(() => result.current.handlePeriodChange('last_28_days'))
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(400)
-        })
-        expect(executeQueryApi).toHaveBeenCalledTimes(previousResults ? 1 : 0)
-      } finally {
-        vi.useRealTimers()
-      }
-    },
-  )
-
-  it('combines rapid filter changes and still confirms an expensive refresh', async () => {
-    vi.useFakeTimers()
-    try {
-      const sql = TEMPLATED_EVENT_SQL
-      window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
-      const { result } = renderHook(() => useSqlNextEditor(), {
-        wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
-      })
-      await act(async () => {
-        await result.current.executeQuery()
-      })
-      vi.mocked(estimateQueryCost).mockResolvedValueOnce({ totalBytesProcessedGB: '50' })
-      act(() => result.current.handlePeriodChange('last_28_days'))
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(100)
-      })
-      act(() => result.current.handleWebsiteIdsChange(['second']))
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(300)
-      })
-      expect(estimateQueryCost).toHaveBeenCalledTimes(2)
-      expect(executeQueryApi).toHaveBeenCalledOnce()
-      expect(result.current.showConfirmModal).toBe(true)
-      const estimatedSql = vi.mocked(estimateQueryCost).mock.calls[1][0]
-      expect(estimatedSql).toContain("website_id = 'second'")
-      await act(async () => {
-        await result.current.handleConfirmQuery()
-      })
-      expect(executeQueryApi).toHaveBeenLastCalledWith(estimatedSql, { maxRows: PREVIEW_ROWS })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('waits for a running refresh and then runs the latest filter selection', async () => {
-    const sql = TEMPLATED_EVENT_SQL
-    window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
-    const { result } = renderHook(() => useSqlNextEditor(), {
-      wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
-    })
-    await act(async () => {
-      await result.current.executeQuery()
-    })
-    let completeRefresh!: (data: { data: [] }) => void
-    vi.mocked(executeQueryApi).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          completeRefresh = resolve
-        }),
-    )
-    act(() => result.current.handlePeriodChange('last_28_days'))
-    await waitFor(() => expect(executeQueryApi).toHaveBeenCalledTimes(2))
-    act(() => result.current.handleWebsiteIdsChange(['latest']))
-    expect(executeQueryApi).toHaveBeenCalledTimes(2)
-    act(() => {
-      completeRefresh({ data: [] })
-    })
-    await waitFor(() => expect(executeQueryApi).toHaveBeenCalledTimes(3))
-    expect(vi.mocked(executeQueryApi).mock.calls[2][0]).toContain("website_id = 'latest'")
-  })
-
-  it.each(['period', 'websites'])('reruns a successful query with the updated %s filter', async (filter) => {
-    const sql =
-      "SELECT event_name, COUNT(DISTINCT session_id) AS antall FROM `test-project.umami_views.event` WHERE website_id = '{{website_id}}' [[AND {{created_at}}]] GROUP BY event_name"
-    window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
-    const { result } = renderHook(() => useSqlNextEditor(), {
-      wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
-    })
-    await act(async () => {
-      await result.current.executeQuery()
-    })
-    const originalSql = vi.mocked(executeQueryApi).mock.calls[0][0]
-    act(() => {
-      if (filter === 'period') result.current.handlePeriodChange('last_28_days')
-      else result.current.handleWebsiteIdsChange(['second', 'third'])
-    })
-    await waitFor(() => expect(executeQueryApi).toHaveBeenCalledTimes(2))
-    const updatedSql = vi.mocked(executeQueryApi).mock.calls[1][0]
-    expect(updatedSql).not.toBe(originalSql)
-    if (filter === 'websites') expect(updatedSql).toContain("website_id IN ('second', 'third')")
-    expect(estimateQueryCost).toHaveBeenCalledTimes(2)
-    expect(result.current.query).toBe(sql)
-  })
-
-  it('runs a successfully validated query when its period changes', async () => {
-    const sql = TEMPLATED_EVENT_SQL
-    window.history.replaceState({}, '', `/sql?${new URLSearchParams({ sql, websiteId: 'first' })}`)
-    const { result } = renderHook(() => useSqlNextEditor(), {
-      wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
-    })
-    await act(async () => {
-      await result.current.validateSQL()
-    })
-    expect(executeQueryApi).not.toHaveBeenCalled()
-    act(() => result.current.handlePeriodChange('last_28_days'))
-    await waitFor(() => expect(executeQueryApi).toHaveBeenCalledOnce())
-    expect(estimateQueryCost).toHaveBeenCalledTimes(2)
   })
 
   it('restores edits to a query initially loaded through a storage key', () => {

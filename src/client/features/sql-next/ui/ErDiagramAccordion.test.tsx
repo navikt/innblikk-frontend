@@ -9,7 +9,7 @@ const renderDiagram = () => {
   const view = render(
     <ErDiagramAccordion projectId="test-project" onOpenJoin={onOpenJoin} onInsertSnippet={onInsertSnippet} />,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Datamodell – tabeller og felter' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Datamodell' }))
   return { ...view, onInsertSnippet, onOpenJoin }
 }
 

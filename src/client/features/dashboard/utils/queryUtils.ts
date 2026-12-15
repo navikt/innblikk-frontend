@@ -5,10 +5,12 @@ import { buildSidegroupSqlCondition } from '../../../shared/lib/sidegroupSql.ts'
 import type { Sidegroup } from '../../sidegroups/model/types.ts'
 import { applyWebsiteDomain, applyWebsiteIdOnly, replaceDateFilterPlaceholders } from '../../sql/utils/sqlProcessing'
 import {
+  applyFieldFilterPresets,
   applyOptionalCustomFilters,
   getCustomSqlVariableNames,
   replaceCustomSqlVariables,
 } from '../../sql/utils/customSqlFilters'
+import { normalizeTemplateSyntax } from '../../sql/utils/metabaseTemplate'
 
 interface FilterState {
   urlFilters: string[]
@@ -65,10 +67,25 @@ const removeEmptyUrlAssignments = (sql: string): string => {
   return result
 }
 
-export const processDashboardSql = (sql: string, websiteId: string, filters: FilterState): string => {
+export const processDashboardSql = (rawSql: string, websiteId: string, filters: FilterState): string => {
   // 0. Define timezone (default to Europe/Oslo)
   const timezone = 'Europe/Oslo'
 
+  const range =
+    getDateRangeFromPeriod(filters.dateRange, filters.customStartDate, filters.customEndDate) ??
+    getDateRangeFromPeriod('last_28_days')!
+  const { startDate, endDate } = range
+
+  const fromSql = `TIMESTAMP('${format(startDate, 'yyyy-MM-dd')}', '${timezone}')`
+  const toSql = `TIMESTAMP('${format(endDate, 'yyyy-MM-dd')}T23:59:59', '${timezone}')`
+
+  const sql = applyFieldFilterPresets(normalizeTemplateSyntax(rawSql), {
+    fromSql,
+    toSql,
+    websiteIds: [websiteId],
+    urlPaths: filters.sidegroup ? [] : filters.urlFilters,
+    pathOperator: filters.pathOperator === 'starts-with' ? 'starts-with' : 'equals',
+  })
   const customVariables = getCustomSqlVariableNames(sql)
   const customValues = filters.customVariableValues ?? {}
   let processedSql = applyOptionalCustomFilters(sql, customVariables, customValues)
@@ -167,14 +184,6 @@ export const processDashboardSql = (sql: string, websiteId: string, filters: Fil
   }
 
   // 3. Substitute Date / Created At
-  const range =
-    getDateRangeFromPeriod(filters.dateRange, filters.customStartDate, filters.customEndDate) ??
-    getDateRangeFromPeriod('last_28_days')!
-  const { startDate, endDate } = range
-
-  const fromSql = `TIMESTAMP('${format(startDate, 'yyyy-MM-dd')}', '${timezone}')`
-  const toSql = `TIMESTAMP('${format(endDate, 'yyyy-MM-dd')}T23:59:59', '${timezone}')`
-
   const projectId = getGcpProjectId()
   const SQL_KEYWORDS = new Set([
     'WHERE',
