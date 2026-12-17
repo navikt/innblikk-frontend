@@ -2,13 +2,13 @@
 
 The workflows call shared workflows in [navikt/reops-workflows](https://github.com/navikt/reops-workflows).
 
-| Workflow         | Trigger                                            | Behaviour                                                                                                                                       |
-| ---------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CI`             | Pull requests                                      | Lint, build, unit tests and E2E tests.                                                                                                          |
-| `Release`        | Push to `main`                                     | CI, build the image once, deploy it to dev and then prod, and tag the commit as `release-<timestamp>` with the image as tag message.            |
-| `Refresh`        | Daily at 03:07 UTC, or manually                    | Rebuild the commit in the newest `release-*` tag with fresh base images and no build cache, and deploy it to dev and then prod. Creates no tag. |
-| `Roll back`      | Manually, with a `release-*` tag                   | Deploy the image recorded in the tag to dev and prod without rebuilding, and tag the commit again so refresh keeps the rolled-back code.        |
-| `Deploy to test` | Manually, choose the branch in "Use workflow from" | CI, build and deploy to the test app (`reops-innblikk-frontend-test`).                                                                          |
+| Workflow         | Trigger                                          | Behaviour                                                                                                                                       |
+| ---------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CI`             | Pull requests                                    | Lint, build, unit tests and E2E tests.                                                                                                          |
+| `Release`        | Push to `main`                                   | CI, build the image once, deploy it to dev and then prod, and tag the commit as `release-<timestamp>` with the image as tag message.            |
+| `Refresh`        | Daily at 03:07 UTC, or manually                  | Rebuild the commit in the newest `release-*` tag with fresh base images and no build cache, and deploy it to dev and then prod. Creates no tag. |
+| `Roll back`      | Manually, with a `release-*` tag                 | Deploy the image recorded in the tag to dev and prod without rebuilding, and tag the commit again so refresh keeps the rolled-back code.        |
+| `Deploy to test` | Manually, enter a branch, tag or full commit SHA | CI, build and deploy to the test app (`reops-innblikk-frontend-test`).                                                                          |
 
 Dev and prod only get code from `main`. Release, refresh and rollback share one
 concurrency group, so they run one at a time in order and are never cancelled.

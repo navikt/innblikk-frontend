@@ -1,11 +1,14 @@
-name: 'Deploy to test'
-run-name: 'Deploy ${{ github.ref_name }} to test'
+name: "Deploy to test"
+run-name: "Deploy ${{ inputs.ref }} to test"
 
-# Deploys the branch chosen in "Use workflow from" to the test app (reops-innblikk-frontend-test) in dev-gcp.
-# Coordinate with the team before replacing what is currently running there.
-# Dev and prod only get code from main, through the Release workflow.
+# Deploys a chosen ref to the test app reops-innblikk-frontend-test in dev-gcp.
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or full commit SHA to deploy"
+        type: string
+        required: true
 
 concurrency:
   group: deploy-test
@@ -13,24 +16,50 @@ concurrency:
   queue: max
 
 jobs:
+  # Resolves the ref to a commit once, so CI, build and deploy use the same commit even if the branch moves meanwhile.
+  resolve:
+    name: "Resolve commit"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - id: sha
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploying \`$REF\` at \`$sha\` to test." >> "$GITHUB_STEP_SUMMARY"
+
   ci:
-    name: 'CI'
+    name: "CI"
+    needs: resolve
     uses: ./.github/workflows/ci.yaml
     permissions:
       contents: read
       packages: read
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
 
   build:
-    name: 'Build'
-    needs: ci
+    name: "Build"
+    needs: [resolve, ci]
     uses: navikt/reops-workflows/.github/workflows/build.yaml@v1
     permissions:
       contents: read
       packages: read
       id-token: write
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
 
   deploy:
-    name: 'Deploy'
+    name: "Deploy"
     needs: build
     uses: navikt/reops-workflows/.github/workflows/deploy.yaml@v1
     permissions:
