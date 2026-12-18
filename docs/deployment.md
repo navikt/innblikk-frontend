@@ -1,39 +1,25 @@
-# Manual deployments and rollbacks
+# Deployments
 
-Open **Actions → Deploy → Run workflow** in GitHub.
+The workflows call shared workflows in [navikt/reops-workflows](https://github.com/navikt/reops-workflows).
 
-1. Keep **Use workflow from** set to **main**. Selecting an old tag here runs
-   the workflow stored at that tag, which may not support redeployments.
-2. Select **dev** or **prod** under **environment**.
-3. Enter an existing tag under **release_tag**, for example
-   `prod-2026.11.04-120000`. Find tags on the repository's **Tags** page.
-4. Click **Run workflow** and check that the deployment succeeds.
+| Workflow         | Trigger                                            | Behaviour                                                                                                                                       |
+| ---------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CI`             | Pull requests                                      | Lint, build, unit tests and E2E tests.                                                                                                          |
+| `Release`        | Push to `main`                                     | CI, build the image once, deploy it to dev and then prod, and tag the commit as `release-<timestamp>` with the image as tag message.            |
+| `Refresh`        | Daily at 03:07 UTC, or manually                    | Rebuild the commit in the newest `release-*` tag with fresh base images and no build cache, and deploy it to dev and then prod. Creates no tag. |
+| `Roll back`      | Manually, with a `release-*` tag                   | Deploy the image recorded in the tag to dev and prod without rebuilding, and tag the commit again so refresh keeps the rolled-back code.        |
+| `Deploy to test` | Manually, choose the branch in "Use workflow from" | CI, build and deploy to the test app (`reops-innblikk-frontend-test`).                                                                          |
 
-GitHub's custom `choice` inputs have fixed options; they cannot automatically list
-repository tags. The release tag is therefore a text input, validated before any
-build or deployment. Unknown tags fail rather than falling back to the latest
-release. Run the current workflow from `main` even when deploying older code.
+Dev and prod only get code from `main`. Release, refresh and rollback share one
+concurrency group, so they run one at a time in order and are never cancelled.
 
-Tag redeployments rebuild the tagged commit with a fresh base image; they do not
-reuse the original container image. They use the Dockerfile, lockfile and Nais
-manifest from that commit, so old releases must still be buildable and compatible
-with the current environment.
+## Roll back
 
-A successful prod redeployment creates a new `prod-*` deployment tag pointing to
-the selected commit. Nightly prod rebuilds then stay on that commit instead of
-undoing the rollback. Dev redeployments do not create promotable `dev-*` tags;
-normal prod promotion still selects the latest tested deployment from `main`.
+1. Find the release tag to go back to under **Tags** on GitHub, or with
+   `git ls-remote --tags origin 'release-*'`.
+2. Open **Actions → Roll back → Run workflow**, keep **Use workflow from** set to
+   `main`, and enter the tag.
+3. Revert the change in `main` as well. A rollback lasts until the next merge.
 
-## Existing deployment modes
-
-Leave **release_tag** blank to preserve the normal behavior:
-
-| Trigger / environment     | Behavior                                                               |
-| ------------------------- | ---------------------------------------------------------------------- |
-| Push to `main`            | Run CI, build and deploy dev, create a promotable `dev-*` tag.         |
-| Manual `dev`              | Build and deploy the selected workflow ref to dev.                     |
-| Manual `prod` from `main` | Promote the latest tested `dev-*` container image to prod.             |
-| Manual `prod-rebuild`     | Rebuild and deploy the latest `prod-*` commit with a fresh base image. |
-| Nightly                   | Rebuild dev from `main` and prod from the latest `prod-*` tag.         |
-
-Do not combine **prod-rebuild** with **release_tag**; select **prod** instead.
+See [Tagger og images](https://github.com/navikt/reops-workflows/blob/main/docs/tagger-og-images.md)
+for how release tags and images relate.

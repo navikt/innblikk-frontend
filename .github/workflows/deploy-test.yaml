@@ -1,9 +1,7 @@
-name: 'Deploy to test'
-run-name: 'Deploy ${{ github.ref_name }} to test'
+name: "Deploy to test"
+run-name: "Deploy ${{ github.ref_name }} to test"
 
 # Deploys the branch chosen in "Use workflow from" to the test app (reops-innblikk-frontend-test) in dev-gcp.
-# Coordinate with the team before replacing what is currently running there.
-# Dev and prod only get code from main, through the Release workflow.
 on:
   workflow_dispatch:
 
@@ -14,14 +12,14 @@ concurrency:
 
 jobs:
   ci:
-    name: 'CI'
+    name: "CI"
     uses: ./.github/workflows/ci.yaml
     permissions:
       contents: read
       packages: read
 
   build:
-    name: 'Build'
+    name: "Build"
     needs: ci
     uses: navikt/reops-workflows/.github/workflows/build.yaml@v1
     permissions:
@@ -30,7 +28,7 @@ jobs:
       id-token: write
 
   deploy:
-    name: 'Deploy'
+    name: "Deploy"
     needs: build
     uses: navikt/reops-workflows/.github/workflows/deploy.yaml@v1
     permissions:
